@@ -146,7 +146,13 @@ func Assess(hits []Hit, words int, base map[string]Baseline) Assessment {
 			if r.Strength != Weak {
 				overNonWeak++
 			}
-			f.Penalty = math.Min(ruleCap[r.Strength], perHit[r.Strength]*excess)
+			// Excess is a density for long documents. Short drafts keep the existing
+			// per-sighting cost; hard tells always block regardless of length.
+			cost := perHit[r.Strength] * excess
+			if r.Strength != Hard {
+				cost /= math.Max(1, float64(words)/1000)
+			}
+			f.Penalty = math.Min(ruleCap[r.Strength], cost)
 			if r.Strength == Hard {
 				a.HardFail = true
 			}

@@ -66,7 +66,7 @@ it fair:
 
 **Excess** is measured against the writer: a rule their samples use is
 allowed at 1.25 × their rate for the draft's length, plus one; a rule they
-never use is allowed zero. Hard tells ignore the baseline. The total penalty
+never use is allowed zero. For documents over 1,000 words, soft penalties use excess sightings per 1,000 words. Hard tells ignore the baseline and always block. With a known genre, its observed tell rates are blended with the overall writer baseline. The total penalty
 is capped at 60. Code, URLs, quoted speech and blockquotes are not checked.
 
 ## Fact penalty (with `--source`)
@@ -86,13 +86,12 @@ so a flagged name is usually worth a look rather than certainly invented.
 
 ## Target and calibration
 
-`analyze` (with 4+ samples) scores each sample against a profile built from
-the others, and scores four built-in generic AI drafts against the full
+`analyze` (with 4+ samples) scores each sample against a profile built without its source document. Excerpts named with a shared prefix followed by `--` are held out together, and their average counts once, and scores four built-in generic AI drafts against the full
 profile. The target is the 25th percentile of the writer's own scores, so
 three in four of their real pieces pass, kept within 55–90. If that would sit
 within 5 points of the best AI draft, the profile is marked as not separating
 the two and the target is set halfway between. Without calibration the
-target is 75. `--target` overrides it.
+target is 75. A genre with at least four independent sources and a matching AI benchmark receives a genre-specific target calculated the same way. `--target` overrides it.
 
 Band: `close` at 80+, `medium` at 60+, else `far`.
 

@@ -41,8 +41,7 @@ A profile is one independent voice: its own samples, fingerprint, AI-tell
 baseline, pass mark and STYLE.md. Nothing is shared between profiles.
 
 - **Profiles or genres?** Genres (`-g`) separate formats within one voice,
-  such as your emails and your essays; they share the profile's baseline and
-  pass mark. Use separate profiles for voices that should never blend: work
+  such as your emails and your essays; they share the overall voice, with genre-specific tell baselines and targets where enough samples exist. Use separate profiles for voices that should never blend: work
   and personal, different languages, or another writer (with their consent).
 - **Managing them**: `profiles` lists them. To delete, rename or copy one, use
   the folder under `profiles/` directly. An installed skill names its profile,
@@ -208,8 +207,7 @@ What it records:
 - usual sentence openers;
 - the writer's own rate of every AI-tell pattern, so scoring can allow what
   they really do;
-- calibration (with 4+ samples): each sample scored against a profile built
-  from the others, plus built-in generic AI drafts; the pass mark is set
+- calibration (with 4+ independent sources): each sample scored with its source held out. Name excerpts from one source `source--section.txt` to hold them out together, plus built-in generic AI drafts; the pass mark is set
   between them. With fewer samples the pass mark is 75.
 
 The summary prints this fingerprint in plain words and the calibration table.

@@ -136,3 +136,15 @@ func TestJSONEmptyListsAreArrays(t *testing.T) {
 		}
 	}
 }
+
+func TestCalibrationGroupsExcerpts(t *testing.T) {
+	docs := []Doc{
+		{Name: "thesis--a.txt", Genre: "report", Text: inVoice},
+		{Name: "thesis--b.txt", Genre: "report", Text: inVoice},
+		{Name: "thesis--c.txt", Genre: "report", Text: inVoice},
+		{Name: "thesis--d.txt", Genre: "report", Text: inVoice},
+	}
+	if Calibrate(Build(docs), docs) != nil {
+		t.Fatal("chapters of one source must not count as four independent samples")
+	}
+}
