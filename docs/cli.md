@@ -229,7 +229,7 @@ Score a draft against the voice. This is the command an agent runs in its
 revise loop. `ghostwriter docs scoring` explains every number in the result.
 
 ```sh
-ghostwriter score <draft|-> [-g GENRE] [-t TARGET] [-s SOURCE] [-r REQUEST] [--clean] [--json]
+ghostwriter score <draft|-> [-g GENRE] [-t TARGET] [-s SOURCE] [-r REQUEST] [--clean] [--plain] [--fix] [--json]
 ```
 
 | Flag | Meaning |
@@ -237,8 +237,10 @@ ghostwriter score <draft|-> [-g GENRE] [-t TARGET] [-s SOURCE] [-r REQUEST] [--c
 | `-g`, `--genre` | Blend in that genre's style. If the profile has no samples for that genre, genre-bound features are skipped and person-level features are scored with extra slack. |
 | `-t`, `--target` | Pass mark. Default: the calibrated one (75 if uncalibrated). |
 | `-s`, `--source` | The brief or original text. Flags numbers, names and quotes the draft adds or drops; an invented number or quote blocks the pass. |
-| `-r`, `--request` | The user's drafting request; a personal request ("how I study", "my landlord") exempts `first_person_rate` from penalizing "I". |
+| `-r`, `--request` | The user's drafting request; a personal request ("how I study", "my landlord") exempts `first_person_rate`, and formatting phrases ("with a table", "plain text") adjust the formatting budget. |
 | `--clean` | Skip spelling-slip expectations for proofread/clean drafts while keeping rhythm and vocabulary checks. |
+| `--plain` | Require plain paragraphs with no Markdown headings, lists, tables, bold, italics, or links. |
+| `--fix` | Normalize keyboard characters and Markdown (or plain text with `--plain`) before scoring; updates the draft file in place. |
 | `--json` | Machine-readable result. |
 
 The draft can be any supported file type, or `-` for stdin. Exits 0 on pass,
@@ -276,21 +278,43 @@ ghostwriter tells docs/*.md --absolute
 pbpaste | ghostwriter tells -
 ```
 
+## tidy
+
+Normalize a draft to keyboard characters and either Google Docs-safe Markdown
+(`docs`) or plain paragraphs (`plain`). Strips curly quotes, non-keyboard
+symbols, emojis, horizontal rules, HTML tags, and email `Subject:` headers.
+
+```sh
+ghostwriter tidy <file|-> [-m docs|plain] [-w]
+```
+
+| Flag | Meaning |
+| --- | --- |
+| `-m`, `--mode` | Output format: `docs` (default, Google Docs-safe Markdown) or `plain` (plain paragraphs only). |
+| `-w`, `--write` | Overwrite the input file in place (cannot be used with `-`). |
+
+```sh
+ghostwriter tidy draft.md -m plain
+ghostwriter tidy draft.md -w
+pbpaste | ghostwriter tidy - -m docs
+```
+
 ## context
 
 Print what an agent reads before drafting: STYLE.md, the fingerprint in plain
-words (including the AI patterns this writer never uses), and one real excerpt
-per genre to mirror. The excerpt is the sample most typical of that genre,
-trimmed to about 2400 characters at a paragraph break.
+words (including the AI patterns this writer never uses), genre and formatting
+guidance, and one real excerpt per genre to mirror. The excerpt is the sample
+most typical of that genre, trimmed to about 2400 characters at a paragraph break.
 
 ```sh
-ghostwriter context [-g GENRE] [-r REQUEST]
+ghostwriter context [-g GENRE] [-r REQUEST] [--plain]
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `-g`, `--genre` | Show that genre's excerpt and genre guidance (including cross-genre opener warnings when the genre is unseen). |
-| `-r`, `--request` | The user's drafting request, used to tailor context guidance. |
+| `-r`, `--request` | The user's drafting request, used to tailor context and formatting guidance. |
+| `--plain` | Tell the drafting agent to output plain paragraphs only with no Markdown formatting. |
 
 If STYLE.md does not exist yet, the output starts with instructions to write it
 first.

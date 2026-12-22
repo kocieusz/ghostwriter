@@ -286,3 +286,28 @@ func TestGenreSignaturesFilteredPerGenre(t *testing.T) {
 		t.Fatalf("essay-only signature leaked into email genre: %q", p.Genres["email"].Signatures)
 	}
 }
+
+func TestScoreFormattingBudgetAndBlockers(t *testing.T) {
+	p := Build(corpus(t))
+	// Invented link must block.
+	withLink := inVoice + "\n\nSee [details](https://madeup.invalid/printer) for more."
+	rLink := Score(p, withLink, Options{Genre: "email", Target: 1})
+	if rLink.Pass || rLink.Format == nil || !rLink.Format.HasStrayLinks() {
+		t.Fatalf("invented link should block: pass=%v format=%+v", rLink.Pass, rLink.Format)
+	}
+	// Link given in --source is allowed.
+	rAllowed := Score(p, withLink, Options{Genre: "email", Source: "Printer broken. Tomek tried reset. Reference https://madeup.invalid/printer", Target: 1})
+	if rAllowed.Format != nil && rAllowed.Format.HasStrayLinks() {
+		t.Fatalf("source-provided link should not be flagged as stray: %+v", rAllowed.Format)
+	}
+	// Missing requested table must block.
+	rMissing := Score(p, inVoice, Options{Genre: "email", Request: "Write an email with a table of printers", Target: 1})
+	if rMissing.Pass || rMissing.Format == nil || !slices.Contains(rMissing.Format.Missing, "table") {
+		t.Fatalf("missing requested table should block: pass=%v format=%+v", rMissing.Pass, rMissing.Format)
+	}
+	// Plain mode blocks Markdown formatting.
+	rPlain := Score(p, "# Printer Update\n\n"+inVoice, Options{Genre: "report", Plain: true, Target: 1})
+	if rPlain.Pass || rPlain.FormatPenalty == 0 {
+		t.Fatalf("plain mode should reject headings: pass=%v penalty=%.1f", rPlain.Pass, rPlain.FormatPenalty)
+	}
+}

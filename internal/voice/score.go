@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/kocieusz/ghostwriter/internal/facts"
+	"github.com/kocieusz/ghostwriter/internal/format"
 	"github.com/kocieusz/ghostwriter/internal/slips"
 	"github.com/kocieusz/ghostwriter/internal/stylo"
 	"github.com/kocieusz/ghostwriter/internal/tells"
@@ -111,6 +112,7 @@ type Options struct {
 	Source  string  // brief or original text to check facts against; empty skips
 	Request string  // user's drafting request (used for personal-request and intent checks)
 	Clean   bool    // fix spelling/typo expectations instead of expecting raw slips
+	Plain   bool    // require plain paragraphs with no Markdown formatting
 }
 
 // DefaultTarget is used when the profile is uncalibrated.
@@ -139,6 +141,7 @@ type Result struct {
 	TellPenalty        float64                 `json:"tell_penalty"`
 	FactPenalty        float64                 `json:"fact_penalty"`
 	OriginalityPenalty float64                 `json:"originality_penalty,omitempty"`
+	FormatPenalty      float64                 `json:"format_penalty,omitempty"`
 	Band               string                  `json:"band"`
 	Target             float64                 `json:"target"`
 	Pass               bool                    `json:"pass"`
@@ -150,6 +153,7 @@ type Result struct {
 	Tells              tells.Assessment        `json:"tells"`
 	Facts              *facts.Report           `json:"facts,omitempty"`
 	Originality        *OriginalityReport      `json:"originality,omitempty"`
+	Format             *format.Report          `json:"format,omitempty"`
 	Features           map[string]FeatureScore `json:"features"`
 }
 
@@ -392,7 +396,26 @@ func Score(p *Profile, draft string, o Options) Result {
 		}
 	}
 
-	r.Overall = round(math.Max(0, r.Resemblance-r.TellPenalty-r.FactPenalty-r.OriginalityPenalty), 1)
+	if len(p.Formatting) > 0 {
+		allow := format.BuildAllowance(p.Formatting, o.Genre, o.Request, o.Source, o.Plain)
+		fr := format.Check(draft, allow)
+		r.Format = &fr
+		r.FormatPenalty = round(fr.Penalty(), 1)
+		for _, item := range format.RevisionNotes(fr, o.Genre) {
+			notes = append(notes, Note{round(item.Points, 1), "format", item.Text})
+		}
+		if fr.HasStrayLinks() {
+			r.Blockers = append(r.Blockers, "adds links that are not in the request or source")
+		}
+		if len(fr.Missing) > 0 {
+			r.Blockers = append(r.Blockers, "missing formatting explicitly requested by the prompt")
+		}
+		if allow.Plain && fr.Excess > 0 {
+			r.Blockers = append(r.Blockers, "uses formatting when plain text was requested")
+		}
+	}
+
+	r.Overall = round(math.Max(0, r.Resemblance-r.TellPenalty-r.FactPenalty-r.OriginalityPenalty-r.FormatPenalty), 1)
 	r.Band = "far"
 	if r.Overall >= 80 {
 		r.Band = "close"

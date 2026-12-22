@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/kocieusz/ghostwriter/internal/format"
 	"github.com/kocieusz/ghostwriter/internal/stylo"
 	"github.com/kocieusz/ghostwriter/internal/tells"
 )
@@ -59,6 +60,7 @@ type Profile struct {
 	Features             map[string]Stat           `json:"features"`
 	Genres               map[string]Genre          `json:"genres"`
 	Tells                map[string]tells.Baseline `json:"tells"`
+	Formatting           []format.SampleStats      `json:"formatting,omitempty"`
 	Originality          *OriginalityBaseline      `json:"originality,omitempty"`
 	Calibration          *Calibration              `json:"calibration,omitempty"`
 }
@@ -131,6 +133,14 @@ func Build(docs []Doc) *Profile {
 		}
 	}
 	p.CrossGenreSignatures = partitionSignatures(p.Signatures, docs, p.Genres)
+	p.Formatting = make([]format.SampleStats, len(docs))
+	for i, d := range docs {
+		p.Formatting[i] = format.SampleStats{
+			Genre: d.Genre,
+			Rich:  format.RichExt(d.Name),
+			Usage: format.Features(d.Text),
+		}
+	}
 	p.Originality = buildOriginality(docs, p.Genres)
 	return p
 }
