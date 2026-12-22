@@ -1,7 +1,7 @@
 # How ghostwriter scores a draft
 
 ```
-overall = resemblance − AI-tell penalty − fact penalty − originality penalty
+overall = resemblance − AI-tell penalty − fact penalty − originality penalty − format penalty
 pass    = overall ≥ target  and  no blockers
 ```
 
@@ -109,6 +109,26 @@ new piece in their voice rather than a collage of their samples:
 
 Total originality penalty is capped at 30. Pass `--clean` to skip spelling-slip
 underuse notes on proofread drafts.
+
+## Formatting budget
+
+`analyze` records how often each sample uses titles, headings, lists, bold,
+italics, tables, and links (inline elements are measured only on rich formats
+like `.docx` and `.md`). When scoring a draft, `ghostwriter` builds a genre-
+and request-aware allowance (`max(2 × writer's genre rate, genre default)`):
+
+- **Excess formatting** beyond the allowance costs 2 points per item.
+- **Invented links** not present in `--request` or `--source` cost 5 points
+  each and block the pass.
+- **Missing requested formatting** (e.g. a prompt asking for a table or bullet
+  list in English or Polish) costs 3 points and blocks the pass.
+- **`--plain`** (or a request for "plain text" / "no formatting") sets every
+  limit to zero and blocks on any formatting.
+
+Total formatting penalty is capped at 20. Code blocks and inline code are
+ignored when counting Markdown formatting. Run `ghostwriter tidy` (or pass
+`--fix` to `score`) to normalize typographic punctuation and Markdown to Google
+Docs-safe Markdown or plain text.
 
 ## Target and calibration
 

@@ -14,6 +14,7 @@ import (
 
 	"github.com/alecthomas/kong"
 
+	"github.com/kocieusz/ghostwriter/internal/format"
 	"github.com/kocieusz/ghostwriter/internal/ingest"
 	"github.com/kocieusz/ghostwriter/internal/skill"
 	"github.com/kocieusz/ghostwriter/internal/store"
@@ -33,6 +34,7 @@ type cli struct {
 	Analyze  analyzeCmd  `cmd:"" help:"Build the fingerprint from the samples and calibrate the pass mark."`
 	Score    scoreCmd    `cmd:"" help:"Score a draft against the voice (exit 1 if it fails)."`
 	Tells    tellsCmd    `cmd:"" help:"List AI-writing tells in one or more texts (exit 1 on a hard tell)."`
+	Tidy     tidyCmd     `cmd:"" help:"Normalize a draft to Google Docs-safe Markdown or plain keyboard text."`
 	Context  contextCmd  `cmd:"" help:"Print what an agent needs before drafting: STYLE.md, fingerprint, excerpts."`
 	Prompt   promptCmd   `cmd:"" help:"Print the prompt that has your agent write STYLE.md."`
 	Install  installCmd  `cmd:"" help:"Install the drafting skill into ./.agents/skills (or --dir)."`
@@ -376,6 +378,8 @@ type scoreCmd struct {
 	Source  string  `short:"s" help:"Brief or original text; flags numbers, names and quotes the draft adds or drops." type:"path" placeholder:"FILE"`
 	Request string  `short:"r" help:"The user's drafting request (adapts first-person and intent checks)."`
 	Clean   bool    `help:"Skip spelling-slip expectations (for clean/proofread drafts)."`
+	Plain   bool    `help:"Require plain paragraphs with no Markdown formatting."`
+	Fix     bool    `help:"Normalize keyboard characters and Markdown (or plain text with --plain) before scoring; updates the draft file in place."`
 	JSON    bool    `help:"Emit JSON (for the agent loop)."`
 }
 
@@ -388,7 +392,19 @@ func (s *scoreCmd) Run(c *cli) error {
 	if err != nil {
 		return err
 	}
-	opt := voice.Options{Genre: s.Genre, Target: s.Target, Request: s.Request, Clean: s.Clean}
+	if s.Fix {
+		mode := "docs"
+		if s.Plain || format.Asked(s.Request)["plain"] {
+			mode = "plain"
+		}
+		draft = format.Tidy(draft, mode)
+		if s.Draft != "-" {
+			if err := os.WriteFile(s.Draft, []byte(draft+"\n"), 0o644); err != nil {
+				return err
+			}
+		}
+	}
+	opt := voice.Options{Genre: s.Genre, Target: s.Target, Request: s.Request, Clean: s.Clean, Plain: s.Plain}
 	if s.Source != "" {
 		if opt.Source, err = ingest.Read(s.Source); err != nil {
 			return err
@@ -433,6 +449,9 @@ func printScore(r voice.Result) {
 	}
 	if r.OriginalityPenalty > 0 {
 		fmt.Printf("  − originality %.1f", r.OriginalityPenalty)
+	}
+	if r.FormatPenalty > 0 {
+		fmt.Printf("  − format %.1f", r.FormatPenalty)
 	}
 	fmt.Printf("   (%d words)\n", r.Words)
 	for _, b := range r.Blockers {
@@ -533,11 +552,36 @@ func printTells(r tellsReport, base map[string]tells.Baseline, profile string) {
 	fmt.Println()
 }
 
+// ---------------------------------------------------------------- tidy
+
+type tidyCmd struct {
+	File  string `arg:"" help:"Draft to normalize, or - for stdin."`
+	Mode  string `short:"m" help:"Output format: docs (Google Docs-safe Markdown) or plain (plain paragraphs)." enum:"docs,plain" default:"docs"`
+	Write bool   `short:"w" help:"Overwrite the input file in place (cannot be used with -)."`
+}
+
+func (t *tidyCmd) Run(_ *cli) error {
+	if t.Write && t.File == "-" {
+		return errors.New("--write cannot be used with stdin (-)")
+	}
+	text, err := ingest.Read(t.File)
+	if err != nil {
+		return err
+	}
+	out := format.Tidy(text, t.Mode)
+	if t.Write {
+		return os.WriteFile(t.File, []byte(out+"\n"), 0o644)
+	}
+	fmt.Println(out)
+	return nil
+}
+
 // ---------------------------------------------------------------- context / prompt
 
 type contextCmd struct {
 	Genre   string `short:"g" help:"Show the excerpt and guidance for this genre."`
 	Request string `short:"r" help:"The user's drafting request (adapts context guidance)."`
+	Plain   bool   `help:"Tell the drafting agent to output plain paragraphs only."`
 }
 
 func (x *contextCmd) Run(c *cli) error {
@@ -553,7 +597,7 @@ func (x *contextCmd) Run(c *cli) error {
 	if err != nil {
 		return err
 	}
-	fmt.Print(skill.Context(sp.Name, style, vp, docs, x.Genre))
+	fmt.Print(skill.Context(sp.Name, style, vp, docs, x.Genre, x.Request, x.Plain))
 	return nil
 }
 

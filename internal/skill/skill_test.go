@@ -93,3 +93,18 @@ func TestGenreGuidanceWarnsOnUnseenGenreOpeners(t *testing.T) {
 		t.Fatalf("expected unseen genre opener warning, got:\n%s", guide)
 	}
 }
+
+func TestContextIncludesFormattingGuidance(t *testing.T) {
+	docs := []voice.Doc{
+		{Name: "email_1.md", Genre: "email", Text: "Hi team, just checking in on the release notes before Friday afternoon."},
+	}
+	p := voice.Build(docs)
+	ctx := Context("kasia", "Be casual.", p, docs, "email", "Write an email with a table", false)
+	if !strings.Contains(ctx, "## Formatting") || !strings.Contains(ctx, "tables (requested)") {
+		t.Fatalf("expected formatting section with requested table, got:\n%s", ctx)
+	}
+	plainCtx := Context("kasia", "Be casual.", p, docs, "email", "", true)
+	if !strings.Contains(plainCtx, "Plain text requested") {
+		t.Fatalf("expected plain text formatting guidance, got:\n%s", plainCtx)
+	}
+}

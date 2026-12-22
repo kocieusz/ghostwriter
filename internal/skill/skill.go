@@ -12,6 +12,7 @@ import (
 	"strings"
 	"text/template"
 
+	"github.com/kocieusz/ghostwriter/internal/format"
 	"github.com/kocieusz/ghostwriter/internal/slips"
 	"github.com/kocieusz/ghostwriter/internal/stylo"
 	"github.com/kocieusz/ghostwriter/internal/tells"
@@ -36,7 +37,7 @@ func StylePrompt(profile, stylePath string, p *voice.Profile, docs []voice.Doc) 
 }
 
 // Context is what the agent reads before drafting.
-func Context(profile, style string, p *voice.Profile, docs []voice.Doc, genre string) string {
+func Context(profile, style string, p *voice.Profile, docs []voice.Doc, genre, request string, plain bool) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Voice context: %s\n\n", profile)
 	if strings.TrimSpace(style) == "" {
@@ -52,6 +53,16 @@ func Context(profile, style string, p *voice.Profile, docs []voice.Doc, genre st
 	if guide := GenreGuidance(p, docs, genre, strings.TrimSpace(style) != ""); guide != "" {
 		b.WriteString("\n## Genre guidance\n\n")
 		b.WriteString(guide)
+		b.WriteString("\n")
+	}
+	if len(p.Formatting) > 0 || plain || strings.TrimSpace(request) != "" {
+		writer := profile
+		if writer == "" || writer == "me" {
+			writer = "the writer"
+		}
+		allow := format.BuildAllowance(p.Formatting, genre, request, "", plain)
+		b.WriteString("\n## Formatting\n\n")
+		b.WriteString(format.PromptBlock(writer, allow, genre))
 		b.WriteString("\n")
 	}
 	b.WriteString("\n## Excerpts to mirror\n\n")
