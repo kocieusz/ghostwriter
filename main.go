@@ -344,7 +344,7 @@ func (a *analyzeCmd) Run(c *cli) error {
 		fmt.Printf("Calibration skipped: needs %d+ samples (have %d). Scoring uses a default pass mark of %d.\n",
 			voice.MinCalibrationDocs, len(docs), voice.DefaultTarget)
 	} else {
-		fmt.Println("Calibration (each sample scored against a profile built from the others):")
+		fmt.Println("Calibration (each sample scored with its source document held out):")
 		for _, s := range cal.Samples {
 			label := s.Name
 			if s.AI {
@@ -354,6 +354,9 @@ func (a *analyzeCmd) Run(c *cli) error {
 		}
 		fmt.Printf("\n  your samples ~%.0f (p25 %.0f), generic AI drafts ~%.0f (best %.0f) → pass mark %.0f\n",
 			cal.LOOMean, cal.LOOLow, cal.AIMean, cal.AIMax, cal.Target)
+		for genre, target := range cal.GenreTargets {
+			fmt.Printf("  %s pass mark %.0f\n", genre, target)
+		}
 		if !cal.Separated {
 			fmt.Println("  ! Your samples and generic AI drafts overlap. Add more (and more varied) samples to sharpen the fingerprint.")
 		}

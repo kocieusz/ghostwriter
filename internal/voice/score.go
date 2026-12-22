@@ -146,6 +146,9 @@ func Score(p *Profile, draft string, o Options) Result {
 		r.Target = DefaultTarget
 		if p.Calibration != nil {
 			r.Target = p.Calibration.Target
+			if target := p.Calibration.GenreTargets[o.Genre]; target > 0 {
+				r.Target = target
+			}
 		}
 	}
 
@@ -230,7 +233,19 @@ func Score(p *Profile, draft string, o Options) Result {
 	r.Resemblance = round(100*got/total, 1)
 
 	// AI tells, judged against what this writer does anyway
-	r.Tells = tells.Assess(tells.Detect(draft), words, p.Tells)
+	baseline := p.Tells
+	if genre, ok := p.Genres[o.Genre]; ok && len(genre.Tells) > 0 {
+		baseline = make(map[string]tells.Baseline, len(p.Tells))
+		weight := float64(genre.Docs) / float64(genre.Docs+2)
+		for id, global := range p.Tells {
+			local := genre.Tells[id]
+			baseline[id] = tells.Baseline{
+				Rate:    weight*local.Rate + (1-weight)*global.Rate,
+				DocFrac: weight*local.DocFrac + (1-weight)*global.DocFrac,
+			}
+		}
+	}
+	r.Tells = tells.Assess(tells.Detect(draft), words, baseline)
 	r.TellPenalty = r.Tells.Penalty
 	for _, f := range r.Tells.Findings {
 		if f.Penalty == 0 {

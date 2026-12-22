@@ -27,9 +27,10 @@ type Calibration struct {
 	AIMax  float64 `json:"ai_max"`
 	// Target is the suggested pass mark; Separated reports whether real
 	// samples clear it while AI drafts don't.
-	Target    float64 `json:"target"`
-	Separated bool    `json:"separated"`
-	Samples   []Check `json:"samples"`
+	Target       float64            `json:"target"`
+	Separated    bool               `json:"separated"`
+	Samples      []Check            `json:"samples"`
+	GenreTargets map[string]float64 `json:"genre_targets,omitempty"`
 }
 
 // Check is one calibration score.
@@ -45,19 +46,39 @@ const MinCalibrationDocs = 4
 // Calibrate fills p.Calibration using leave-one-out over docs. It returns nil
 // (and leaves p alone) when the corpus is too small.
 func Calibrate(p *Profile, docs []Doc) *Calibration {
-	if len(docs) < MinCalibrationDocs {
+	groups := map[string][]Doc{}
+	for _, d := range docs {
+		groups[sourceGroup(d.Name)] = append(groups[sourceGroup(d.Name)], d)
+	}
+	if len(groups) < MinCalibrationDocs {
 		return nil
 	}
-	c := &Calibration{}
+	c := &Calibration{GenreTargets: map[string]float64{}}
 	var loo []float64
-	for i, d := range docs {
-		rest := slices.Concat(docs[:i], docs[i+1:])
+	groupScores := map[string][]float64{}
+	genreScores := map[string]map[string][]float64{}
+	for _, d := range docs {
+		group := sourceGroup(d.Name)
+		var rest []Doc
+		for _, other := range docs {
+			if sourceGroup(other.Name) != group {
+				rest = append(rest, other)
+			}
+		}
 		r := Score(Build(rest), d.Text, Options{Genre: d.Genre, Target: 1})
-		loo = append(loo, r.Overall)
+		groupScores[group] = append(groupScores[group], r.Overall)
+		if genreScores[d.Genre] == nil {
+			genreScores[d.Genre] = map[string][]float64{}
+		}
+		genreScores[d.Genre][group] = append(genreScores[d.Genre][group], r.Overall)
 		c.Samples = append(c.Samples, Check{Name: d.Name, Overall: r.Overall})
+	}
+	for _, scores := range groupScores {
+		loo = append(loo, mean(scores))
 	}
 	entries, _ := airef.ReadDir("airef")
 	var ai []float64
+	aiByGenre := map[string]float64{}
 	for _, e := range entries {
 		b, err := airef.ReadFile(path.Join("airef", e.Name()))
 		if err != nil {
@@ -66,6 +87,7 @@ func Calibrate(p *Profile, docs []Doc) *Calibration {
 		genre := strings.TrimSuffix(e.Name(), ".txt")
 		r := Score(p, string(b), Options{Genre: genre, Target: 1})
 		ai = append(ai, r.Overall)
+		aiByGenre[genre] = r.Overall
 		c.Samples = append(c.Samples, Check{Name: "ai:" + genre, Overall: r.Overall, AI: true})
 	}
 
@@ -87,8 +109,30 @@ func Calibrate(p *Profile, docs []Doc) *Calibration {
 		t = (c.LOOMean + c.AIMax) / 2
 	}
 	c.Target = math.Round(math.Max(55, math.Min(90, t)))
+	for genre, groups := range genreScores {
+		benchmark, ok := aiByGenre[genre]
+		if !ok || len(groups) < MinCalibrationDocs {
+			continue
+		}
+		var scores []float64
+		for _, group := range groups {
+			scores = append(scores, mean(group))
+		}
+		slices.Sort(scores)
+		target := percentile(scores, 0.25)
+		if target <= benchmark+5 {
+			target = (mean(scores) + benchmark) / 2
+		}
+		c.GenreTargets[genre] = math.Round(math.Max(55, math.Min(90, target)))
+	}
 	p.Calibration = c
 	return c
+}
+
+// A shared prefix before "--" identifies excerpts of the same original document.
+func sourceGroup(name string) string {
+	group, _, _ := strings.Cut(name, "--")
+	return group
 }
 
 func mean(xs []float64) float64 {

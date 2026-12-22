@@ -31,8 +31,9 @@ type Stat struct {
 
 // Genre holds per-genre feature means.
 type Genre struct {
-	Docs     int                `json:"docs"`
-	Features map[string]float64 `json:"features"`
+	Docs     int                       `json:"docs"`
+	Features map[string]float64        `json:"features"`
+	Tells    map[string]tells.Baseline `json:"tells,omitempty"`
 }
 
 // DocInfo is the corpus index stored in the profile.
@@ -99,7 +100,7 @@ func Build(docs []Doc) *Profile {
 		for k, s := range aggregate(fs) {
 			means[k] = s.Mean
 		}
-		p.Genres[g] = Genre{Docs: len(fs), Features: means}
+		p.Genres[g] = Genre{Docs: len(fs), Features: means, Tells: map[string]tells.Baseline{}}
 	}
 
 	// tell baseline: how much of each "AI" pattern this writer produces
@@ -114,6 +115,13 @@ func Build(docs []Doc) *Profile {
 				b.DocFrac += 1 / float64(len(docs))
 			}
 			p.Tells[id] = b
+			genre := p.Genres[d.Genre]
+			gb := genre.Tells[id]
+			gb.Rate += rate / float64(genre.Docs)
+			if rate > 0 {
+				gb.DocFrac += 1 / float64(genre.Docs)
+			}
+			genre.Tells[id] = gb
 		}
 	}
 	return p

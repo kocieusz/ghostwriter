@@ -93,6 +93,9 @@ func Fingerprint(p *voice.Profile) string {
 	}
 	if c := p.Calibration; c != nil {
 		fmt.Fprintf(&b, "- Pass mark: %.0f (own samples score ~%.0f, generic AI drafts ~%.0f).\n", c.Target, c.LOOMean, c.AIMean)
+		for _, genre := range slices.Sorted(maps.Keys(c.GenreTargets)) {
+			fmt.Fprintf(&b, "- %s pass mark: %.0f.\n", genre, c.GenreTargets[genre])
+		}
 	}
 	return b.String()
 }

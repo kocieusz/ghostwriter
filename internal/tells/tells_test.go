@@ -138,3 +138,15 @@ func find(a Assessment, id string) *Finding {
 	}
 	return nil
 }
+
+func TestLongDocumentUsesExcessDensity(t *testing.T) {
+	hits := Detect(strings.Repeat("I went home — then I slept. ", 4))
+	short := Assess(hits, 100, nil)
+	long := Assess(hits, 4000, nil)
+	if find(short, "em_dash").Penalty != 12 || find(long, "em_dash").Penalty != 3 {
+		t.Fatalf("expected density-adjusted soft costs: short=%v long=%v", short.Penalty, long.Penalty)
+	}
+	if !Assess(Detect("Dear [Recipient Name]"), 4000, nil).HardFail {
+		t.Fatal("hard tell must still block long documents")
+	}
+}
