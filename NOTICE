@@ -63,3 +63,16 @@ By the contributors of WikiProject AI Cleanup. Short example sentences in
 internal/tells/tells_test.go are adapted from this page, available under the
 Creative Commons Attribution-ShareAlike 4.0 License
 (https://creativecommons.org/licenses/by-sa/4.0/).
+
+------------------------------------------------------------------------
+pyspellchecker English frequency list — https://github.com/barrust/pyspellchecker
+internal/slips/data/words_modern.txt.gz is derived from pyspellchecker's
+en.json.gz frequency list.
+
+MIT License
+
+Copyright (c) 2018 Tyler Barrus
+
+------------------------------------------------------------------------
+Webster's Second International (1934) word list
+internal/slips/data/words.txt.gz is in the public domain.

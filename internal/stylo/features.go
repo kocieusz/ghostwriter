@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/kocieusz/ghostwriter/internal/slips"
 )
 
 // FunctionWords are the classic stylometric function words. Their rates form a
@@ -207,6 +209,7 @@ func Features(text string, opt Options) map[string]float64 {
 		}
 	}
 	f["cap_anomaly_rate"] = per1k(len(CapAnomalies(sents, lowerVocab)))
+	f["spelling_deviation_rate"] = per1k(len(slips.Find(text)))
 
 	// --- function-word vector ------------------------------------------
 	counts := map[string]int{}

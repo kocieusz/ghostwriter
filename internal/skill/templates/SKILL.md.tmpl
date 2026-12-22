@@ -65,7 +65,9 @@ Read these from the request, or use the defaults.
 - **genre**: email, essay, report, article, answer… (else infer it)
 - **length**: match the closest excerpt unless asked
 - **quirks**: `raw` (default) keeps typos and lowercase habits; `clean` fixes
-  spelling but keeps rhythm and vocabulary
+  spelling (pass `--clean` to `ghostwriter score`) while keeping rhythm and vocabulary
+- **originality**: never copy sentences or reuse one-off typos from the samples
+  or STYLE.md quotes — mirror the writer's habits in brand-new sentences
 - **target**: the calibrated pass mark unless the user names one
 
 ## Managing the voice

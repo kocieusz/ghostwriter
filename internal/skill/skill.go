@@ -12,6 +12,7 @@ import (
 	"strings"
 	"text/template"
 
+	"github.com/kocieusz/ghostwriter/internal/slips"
 	"github.com/kocieusz/ghostwriter/internal/stylo"
 	"github.com/kocieusz/ghostwriter/internal/tells"
 	"github.com/kocieusz/ghostwriter/internal/voice"
@@ -72,6 +73,27 @@ func Fingerprint(p *voice.Profile) string {
 	}
 	if len(p.Openers) > 0 {
 		fmt.Fprintf(&b, "- Usual sentence openers: %s.\n", quoted(p.Openers))
+	}
+	if o := p.Originality; o != nil {
+		if o.SlipRate < slips.CleanPer1000 || len(o.SlipDocs) < 2 {
+			b.WriteString("- Spelling: spells cleanly; do not add misspellings.\n")
+		} else {
+			var habits []string
+			for s, c := range o.SlipDocs {
+				if c >= 2 {
+					habits = append(habits, s)
+				}
+			}
+			slices.Sort(habits)
+			fmt.Fprintf(&b, "- Spelling slips: ~%.1f per 1000 words", o.SlipRate)
+			if len(o.SlipKinds) > 0 {
+				fmt.Fprintf(&b, " (kinds: %s)", strings.Join(o.SlipKinds[:min(4, len(o.SlipKinds))], "; "))
+			}
+			b.WriteString(". Never reuse a one-off typo from the samples; make fresh slips of the same kind.\n")
+			if len(habits) > 0 {
+				fmt.Fprintf(&b, "- Habitual slips (seen across multiple samples, may stay): %s.\n", quoted(habits))
+			}
+		}
 	}
 	var never, uses []string
 	for _, r := range tells.Rules {

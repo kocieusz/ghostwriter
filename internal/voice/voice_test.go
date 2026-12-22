@@ -29,7 +29,7 @@ func corpus(t *testing.T) []Doc {
 	return docs
 }
 
-const inVoice = `So the printer on our floor is broken again — it jams on every second page and then just blinks at you. Great. I tried the trick Tomek showed me, twice actually, and it worked for like five minutes.
+const inVoice = `So the printer on our floor is broken again — it jams on every second page and then just blinks at you. Great. I tried Tomek's reset trick a couple times and it barely held for five minutes.
 
 Honestly I think we should stop fixing it. It's the third time this month and I'm really done, so let's just ask for a new one, I'm happy to write to facilities if nobody else wants to, it's not a big deal.
 
@@ -146,5 +146,85 @@ func TestCalibrationGroupsExcerpts(t *testing.T) {
 	}
 	if Calibrate(Build(docs), docs) != nil {
 		t.Fatal("chapters of one source must not count as four independent samples")
+	}
+}
+
+func TestOriginalityBlocksVerbatimCopyAndBorrowedSlips(t *testing.T) {
+	docs := []Doc{
+		{
+			Name:  "essay_one.txt",
+			Genre: "essay",
+			Text:  "I propably think the old blue bicycle in our garage needs a brand new rear wheel soon. At the end of the day we always fix things ourselves.",
+		},
+		{
+			Name:  "essay_two.txt",
+			Genre: "essay",
+			Text:  "My neighbours planted tomatoes along the wooden fence last summer and shared baskets with everyone. At the end of the day we always fix things ourselves.",
+		},
+	}
+	p := Build(docs)
+	// Round-trip profile through JSON to verify HashSet serialization.
+	raw, err := json.Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var loaded Profile
+	if err := json.Unmarshal(raw, &loaded); err != nil {
+		t.Fatal(err)
+	}
+
+	// Verbatim 8-word copy from single sample must block.
+	copied := Score(&loaded, "Today I checked and the old blue bicycle in our garage needs a brand new rear wheel soon.", Options{Genre: "essay", Target: 1})
+	if copied.Pass || copied.Originality == nil || len(copied.Originality.Copied) == 0 {
+		t.Fatalf("verbatim copy should block: pass=%v orig=%+v", copied.Pass, copied.Originality)
+	}
+
+	// Span repeated in two independent sources is a writer habit and must not count as copied.
+	habit := Score(&loaded, "At the end of the day we always fix things ourselves when the rain stops.", Options{Genre: "essay", Target: 1})
+	if habit.Originality != nil && len(habit.Originality.Copied) > 0 {
+		t.Fatalf("habitual phrase across 2 sources flagged as copied: %+v", habit.Originality)
+	}
+
+	// Reusing single-source typo "propably" must block.
+	slip := Score(&loaded, "We will propably walk down to the bakery before noon.", Options{Genre: "essay", Target: 1})
+	if slip.Pass || slip.Originality == nil || !slices.Contains(slip.Originality.BorrowedSlips, "propably") {
+		t.Fatalf("borrowed one-off slip should block: pass=%v orig=%+v", slip.Pass, slip.Originality)
+	}
+}
+
+func TestOriginalityYouCheckRespectsGenre(t *testing.T) {
+	essayText := strings.Repeat("I walked through the quiet library and read old notebooks about railway stations and bridges. ", 12)
+	docs := []Doc{
+		{Name: "essay_1.txt", Genre: "essay", Text: essayText},
+		{Name: "essay_2.txt", Genre: "essay", Text: essayText},
+	}
+	p := Build(docs)
+	draftWithYou := strings.Repeat("You should check your ticket before you board your train so you avoid delays on your trip. ", 6)
+	// Same genre (essay, where writer uses 0 "you") should flag impersonal "you".
+	essayRes := Score(p, draftWithYou, Options{Genre: "essay", Target: 1})
+	if essayRes.Originality == nil || !essayRes.Originality.YouOver {
+		t.Fatalf("expected impersonal you to be flagged in essay: %+v", essayRes.Originality)
+	}
+	// Unseen genre (email) has no samples, so "you" must not be flagged.
+	emailRes := Score(p, draftWithYou, Options{Genre: "email", Target: 1})
+	if emailRes.Originality != nil && emailRes.Originality.YouOver {
+		t.Fatalf("unseen genre should not flag impersonal you: %+v", emailRes.Originality)
+	}
+}
+
+func TestCleanModeSkipsSpellingDeviationFeature(t *testing.T) {
+	slippy := "I propably went becuase people recieve seperate letters definately every single week and poeple talk about it."
+	p := Build([]Doc{
+		{Name: "a.txt", Genre: "essay", Text: slippy},
+		{Name: "b.txt", Genre: "essay", Text: slippy},
+	})
+	cleanDraft := "I probably went because people receive separate letters definitely every single week and people talk about it."
+	rawRes := Score(p, cleanDraft, Options{Genre: "essay", Target: 1})
+	cleanRes := Score(p, cleanDraft, Options{Genre: "essay", Target: 1, Clean: true})
+	if _, ok := rawRes.Features["spelling_deviation_rate"]; !ok {
+		t.Fatal("expected spelling_deviation_rate to be scored in raw mode")
+	}
+	if _, ok := cleanRes.Features["spelling_deviation_rate"]; ok {
+		t.Fatal("expected spelling_deviation_rate to be skipped in clean mode")
 	}
 }
