@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 // FunctionWords are the classic stylometric function words. Their rates form a
@@ -46,7 +47,47 @@ var (
 	lowerIRe      = regexp.MustCompile(`(?:^|[^\p{L}'])i(?:[^\p{L}']|$)`)
 	capWordRe     = regexp.MustCompile(`^[\p{Lu}][\p{Ll}]+$`)
 	startsIRe     = regexp.MustCompile(`^\W*I\b`)
+	midMayRe      = regexp.MustCompile(`([^\s.!?])(\s+)May\b`)
 )
+
+// commonWords are ordinary English words that should not be capitalised
+// mid-sentence; proper nouns are deliberately absent.
+var commonWords = map[string]bool{}
+
+// calendarWords are month and weekday names, which are legitimately
+// capitalised mid-sentence.
+var calendarWords = map[string]bool{}
+
+func init() {
+	for _, w := range FunctionWords {
+		commonWords[w] = true
+	}
+	for _, list := range [][]string{DiscourseMarkers, Hedges, Intensifiers} {
+		for _, phrase := range list {
+			for w := range strings.FieldsSeq(phrase) {
+				commonWords[w] = true
+			}
+		}
+	}
+	for w := range strings.FieldsSeq(`
+		about after again against all almost always another any because been before
+		being between both could did does doing down during each even every few
+		first good great had has have having her here him his how its just last
+		least less like little long made make many more most much must my never
+		new next no nor now often old only other our out over own people same
+		should since some something still such than their them there these they
+		thing things think those though through time today under until up us
+		use used using want was way we well what where which while who why with
+		without work world would year years you your important different
+		possible problem problems idea ideas example place ways life day days`) {
+		commonWords[w] = true
+	}
+	for w := range strings.FieldsSeq(`
+		january february march april may june july august september october
+		november december monday tuesday wednesday thursday friday saturday sunday`) {
+		calendarWords[w] = true
+	}
+}
 
 // Options carry the writer-specific lists that make some features comparable
 // between the corpus and a draft.
@@ -59,9 +100,9 @@ type Options struct {
 // percentages are 0–100 unless the name says otherwise, so documents of
 // different lengths compare directly.
 func Features(text string, opt Options) map[string]float64 {
-	text = Mask(Normalize(text))
+	text = Mask(Measured(MaskCode(Normalize(text))))
 	raw := Words(text)
-	toks := Lower(text)
+	toks := Lower(midMayRe.ReplaceAllString(text, "${1}${2}date"))
 	n := float64(max(len(raw), 1))
 	sents := Sentences(text)
 	ns := float64(max(len(sents), 1))
@@ -159,16 +200,13 @@ func Features(text string, opt Options) map[string]float64 {
 
 	// --- quirks ---------------------------------------------------------
 	f["lowercase_i_rate"] = per1k(len(lowerIRe.FindAllString(text, -1)))
-	capAnomaly := 0
-	for _, s := range sents {
-		fields := strings.Fields(s)
-		for _, w := range fields[min(1, len(fields)):] {
-			if capWordRe.MatchString(strings.Trim(w, `.,;:!?"'()`)) {
-				capAnomaly++
-			}
+	lowerVocab := map[string]bool{}
+	for _, w := range raw {
+		if w == strings.ToLower(w) {
+			lowerVocab[w] = true
 		}
 	}
-	f["cap_anomaly_rate"] = per1k(capAnomaly)
+	f["cap_anomaly_rate"] = per1k(len(CapAnomalies(sents, lowerVocab)))
 
 	// --- function-word vector ------------------------------------------
 	counts := map[string]int{}
@@ -181,9 +219,44 @@ func Features(text string, opt Options) map[string]float64 {
 	return f
 }
 
-// WordCount counts prose words, ignoring code and URLs.
+// CapAnomalies returns mid-sentence capitalised ordinary words (not proper
+// nouns, calendar names, Title Case headings, or words opening a quote/clause
+// after a colon).
+func CapAnomalies(sents []string, lowerVocab map[string]bool) []string {
+	var hits []string
+	for _, s := range sents {
+		fields := strings.Fields(s)
+		if len(fields) < 2 {
+			continue
+		}
+		upper := 0
+		for _, tok := range fields {
+			if rs := []rune(tok); len(rs) > 0 && unicode.IsUpper(rs[0]) {
+				upper++
+			}
+		}
+		if upper*2 > len(fields) {
+			continue // Title Case heading, not stray capitals
+		}
+		for i := 1; i < len(fields); i++ {
+			prev, curr := fields[i-1], fields[i]
+			if strings.HasSuffix(prev, ":") || strings.HasSuffix(prev, `"`) || strings.HasSuffix(prev, "“") ||
+				strings.HasPrefix(curr, `"`) || strings.HasPrefix(curr, "“") {
+				continue
+			}
+			core := strings.Trim(curr, `.,;:!?"'()[]“”`)
+			low := strings.ToLower(core)
+			if capWordRe.MatchString(core) && !calendarWords[low] && (commonWords[low] || lowerVocab[low]) {
+				hits = append(hits, core)
+			}
+		}
+	}
+	return hits
+}
+
+// WordCount counts prose words, ignoring code, URLs, and Markdown markup.
 func WordCount(text string) int {
-	return len(Words(Mask(Normalize(text))))
+	return len(Words(Mask(Unmark(MaskCode(Normalize(text))))))
 }
 
 // MeanStd returns the population mean and standard deviation.

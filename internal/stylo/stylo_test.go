@@ -50,3 +50,36 @@ func TestUnicodeWords(t *testing.T) {
 		t.Fatalf("got %q", w)
 	}
 }
+
+func TestProseMeasuredAndUnmark(t *testing.T) {
+	doc := "# Report\n\n## Overview\n\nWe closed **7** of the 10 *planned* tasks on [the board](https://example.com).\n\n- daily standups\n- shorter sprints\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\nThat is all for now."
+	wantProse := "We closed 7 of the 10 planned tasks on the board.\n\nThat is all for now."
+	if got := Prose(doc); got != wantProse {
+		t.Fatalf("Prose got:\n%q\nwant:\n%q", got, wantProse)
+	}
+	listDoc := "Bring these:\n\n- warm clothes for the evening\n- a torch and spare batteries"
+	gotMeasured := Measured(listDoc)
+	if !strings.Contains(gotMeasured, "Warm clothes for the evening.") || !strings.Contains(gotMeasured, "A torch and spare batteries.") {
+		t.Fatalf("Measured list fallback failed: %q", gotMeasured)
+	}
+	if u := Unmark("## Plan\n\n- **Go** to [the shop](https://a.b)\n\n| a | b |\n| --- | --- |"); !strings.Contains(u, "Go to the shop") || strings.Contains(u, "https://") {
+		t.Fatalf("Unmark unexpected: %q", u)
+	}
+}
+
+func TestCapAnomaliesAndMidSentenceMay(t *testing.T) {
+	// Proper nouns (Anna, Monday) and mid-sentence month May must not trigger
+	// cap anomalies or hedges; stray capitalised common word ("Such") must.
+	text := "We met Anna on Monday 1 May to discuss the plan. On the other hand, Such things happen."
+	f := Features(text, Options{})
+	if f["hedge_rate"] != 0 {
+		t.Fatalf("mid-sentence May counted as hedge: %v", f["hedge_rate"])
+	}
+	if f["cap_anomaly_rate"] == 0 {
+		t.Fatalf("expected stray capital 'Such' to be counted")
+	}
+	clean := "We met Anna on Monday 1 May in Krakow."
+	if cf := Features(clean, Options{}); cf["cap_anomaly_rate"] != 0 {
+		t.Fatalf("proper nouns/calendar names flagged as cap anomalies: %v", cf["cap_anomaly_rate"])
+	}
+}
