@@ -374,6 +374,7 @@ type scoreCmd struct {
 	Genre  string  `short:"g" help:"Score against this genre's style as well as the overall voice."`
 	Target float64 `short:"t" help:"Pass mark (default: the calibrated one)."`
 	Source string  `short:"s" help:"Brief or original text; flags numbers, names and quotes the draft adds or drops." type:"path" placeholder:"FILE"`
+	Clean  bool    `help:"Skip spelling-slip expectations (for clean/proofread drafts)."`
 	JSON   bool    `help:"Emit JSON (for the agent loop)."`
 }
 
@@ -386,7 +387,7 @@ func (s *scoreCmd) Run(c *cli) error {
 	if err != nil {
 		return err
 	}
-	opt := voice.Options{Genre: s.Genre, Target: s.Target}
+	opt := voice.Options{Genre: s.Genre, Target: s.Target, Clean: s.Clean}
 	if s.Source != "" {
 		if opt.Source, err = ingest.Read(s.Source); err != nil {
 			return err
@@ -428,6 +429,9 @@ func printScore(r voice.Result) {
 	fmt.Printf("  resemblance %.1f  − AI tells %.1f", r.Resemblance, r.TellPenalty)
 	if r.Facts != nil {
 		fmt.Printf("  − facts %.1f", r.FactPenalty)
+	}
+	if r.OriginalityPenalty > 0 {
+		fmt.Printf("  − originality %.1f", r.OriginalityPenalty)
 	}
 	fmt.Printf("   (%d words)\n", r.Words)
 	for _, b := range r.Blockers {

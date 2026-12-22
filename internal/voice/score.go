@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/kocieusz/ghostwriter/internal/facts"
+	"github.com/kocieusz/ghostwriter/internal/slips"
 	"github.com/kocieusz/ghostwriter/internal/stylo"
 	"github.com/kocieusz/ghostwriter/internal/tells"
 )
@@ -20,66 +21,75 @@ type feature struct {
 	// full credit up to band std-devs above it, and only beyond that does
 	// overshooting cost (an LLM told to "add hedges" stuffs them in).
 	banded bool
-	low    string // note when the draft is under the writer
-	high   string // note when it is over
+	// quirk features earn full credit within [0.5*mean, 1.5*mean]: too clean
+	// misses the voice, too many reads as parody.
+	quirk bool
+	low   string // note when the draft is under the writer
+	high  string // note when it is over
 }
 
 var features = map[string]feature{
-	"mean_sentence_len": {1.0, false,
+	"mean_sentence_len": {1.0, false, false,
 		"Sentences too short (avg %.0f vs the writer's ~%.0f words); chain clauses the way they do.",
 		"Sentences too long (avg %.0f vs the writer's ~%.0f words); split some to match their rhythm."},
-	"std_sentence_len": {0.5, false,
+	"std_sentence_len": {0.5, false, false,
 		"Sentence lengths too even (spread %.0f vs ~%.0f); mix short and long ones.", ""},
-	"cv_sentence_len": {0.75, false,
+	"cv_sentence_len": {0.75, false, false,
 		"Rhythm too uniform (variation %.2f vs ~%.2f); real writing alternates short and long sentences.",
 		"Rhythm more erratic than the writer's (variation %.2f vs ~%.2f)."},
-	"pct_long_sentences":  {0.5, false, "", ""},
-	"pct_short_sentences": {0.5, false, "", "Too many very short sentences (%.0f%% vs ~%.0f%%); fragments for effect are an AI habit."},
-	"mean_paragraph_sentences": {0.5, false,
+	"pct_long_sentences":  {0.5, false, false, "", ""},
+	"pct_short_sentences": {0.5, false, false, "", "Too many very short sentences (%.0f%% vs ~%.0f%%); fragments for effect are an AI habit."},
+	"mean_paragraph_sentences": {0.5, false, false,
 		"Paragraphs too short (%.1f vs ~%.1f sentences); merge some.",
 		"Paragraphs too long (%.1f vs ~%.1f sentences); break them up like the writer does."},
-	"pct_single_sentence_paragraphs": {0.5, false, "",
+	"pct_single_sentence_paragraphs": {0.5, false, false, "",
 		"Too many one-sentence paragraphs (%.0f%% vs ~%.0f%%); fold one-liners into the paragraph they belong to."},
-	"mean_word_len": {0.75, false, "",
+	"mean_word_len": {0.75, false, false, "",
 		"Vocabulary too heavy (avg word %.1f vs ~%.1f letters); use the writer's plainer words."},
-	"mattr": {0.5, false, "", ""},
-	"discourse_marker_rate": {1.25, true,
+	"mattr": {0.5, false, false, "", ""},
+	"discourse_marker_rate": {1.25, true, false,
 		"Too few of the writer's connectives (%.0f vs ~%.0f per 1000 words); reuse the ones in STYLE.md.",
 		"Too much signposting (%.0f vs ~%.0f per 1000 words); ease off."},
-	"pct_para_initial_connective": {0.75, true,
+	"pct_para_initial_connective": {0.75, true, false,
 		"Only %.0f%% of paragraphs open with a connective vs the writer's ~%.0f%%; match how they start paragraphs.", ""},
-	"pct_sent_start_conjunction": {0.5, true,
+	"pct_sent_start_conjunction": {0.5, true, false,
 		"Few sentences start with So/And/But/Also (%.0f%% vs ~%.0f%%).", ""},
-	"pct_writer_openers": {0.75, false,
+	"pct_writer_openers": {0.75, false, false,
 		"Sentence openings don't sound like the writer (%.0f%% vs ~%.0f%% start with their usual words).", ""},
-	"comma_per_sentence": {0.75, true,
+	"comma_per_sentence": {0.75, true, false,
 		"Few commas per sentence (%.1f vs ~%.1f); the writer's sentences carry more.", ""},
-	"pct_run_on_sentences": {0.75, true,
+	"pct_run_on_sentences": {0.75, true, false,
 		"Sentences too tidy (%.0f%% long multi-comma sentences vs ~%.0f%%); let clauses run together like the writer does.", ""},
-	"semicolon_rate": {0.3, false, "",
+	"semicolon_rate": {0.3, false, false, "",
 		"More semicolons than the writer uses (%.1f vs ~%.1f per 1000 words)."},
-	"question_rate":    {0.3, false, "", ""},
-	"exclamation_rate": {0.3, false, "The writer uses more exclamation marks (%.1f vs ~%.1f per 1000 words).", ""},
-	"paren_rate":       {0.3, false, "", ""},
-	"first_person_rate": {1.25, true,
+	"question_rate":    {0.3, false, false, "", ""},
+	"exclamation_rate": {0.3, false, false, "The writer uses more exclamation marks (%.1f vs ~%.1f per 1000 words).", ""},
+	"paren_rate":       {0.3, false, false, "", ""},
+	"first_person_rate": {1.25, true, false,
 		"Not personal enough (%.0f vs ~%.0f first-person words per 1000); more I, my, we.", ""},
-	"second_person_rate": {0.5, false, "", ""},
-	"i_think_rate": {0.75, true,
+	"second_person_rate": {0.5, false, false, "", ""},
+	"i_think_rate": {0.75, true, false,
 		"Add the writer's opinion framing (\"I think\", \"I feel\"): now %.0f vs ~%.0f per 1000 words.", ""},
-	"hedge_rate": {0.75, true,
+	"hedge_rate": {0.75, true, false,
 		"Add hedging (%.0f vs ~%.0f per 1000 words): probably, maybe, kind of.",
 		"Hedging overdone (%.0f vs ~%.0f per 1000 words); keep only real doubt."},
-	"intensifier_rate": {0.75, true,
+	"intensifier_rate": {0.75, true, false,
 		"Add intensifiers (%.0f vs ~%.0f per 1000 words): really, so, super.",
 		"Intensifiers overdone (%.0f vs ~%.0f per 1000 words)."},
-	"signature_rate": {1.0, true,
+	"signature_rate": {1.0, true, false,
 		"Missing the writer's signature phrases (%.0f vs ~%.0f per 1000 words)", ""},
-	"contraction_rate": {0.75, false,
+	"contraction_rate": {0.75, false, false,
 		"Too few contractions (%.0f vs ~%.0f per 1000 words); the writer contracts (it's, don't).",
 		"Too many contractions (%.0f vs ~%.0f per 1000 words); the writer spells them out."},
-	"lowercase_i_rate": {0.3, true,
-		"The writer often types a lowercase \"i\" (%.0f vs ~%.0f per 1000 words); keep that quirk.", ""},
-	"cap_anomaly_rate": {0.2, true, "", ""},
+	"spelling_deviation_rate": {0.5, false, true,
+		"Text reads too clean (%.1f vs ~%.1f spelling slips per 1000 words); make fresh slips of the writer's kind rather than reusing sample typos.",
+		"Too many spelling slips (%.1f vs ~%.1f per 1000 words); keep only one or two."},
+	"lowercase_i_rate": {0.3, false, true,
+		"The writer often types a lowercase \"i\" (%.0f vs ~%.0f per 1000 words); keep that quirk.",
+		"Too many lowercase \"i\" (%.0f vs ~%.0f per 1000 words); keep it occasional."},
+	"cap_anomaly_rate": {0.2, false, true,
+		"No stray capitals (%.1f vs ~%.1f per 1000 words); the writer occasionally capitalises an ordinary word mid-sentence.",
+		"Too many stray capitals (%.1f vs ~%.1f per 1000 words); keep it occasional."},
 }
 
 // featureNames fixes the iteration order so equal-impact notes come out the
@@ -90,6 +100,8 @@ const (
 	fwWeight  = 0.5
 	tolerance = 1.6
 	band      = 2.0
+	quirkLo   = 0.5
+	quirkHi   = 1.5
 )
 
 // Options tune one scoring run.
@@ -97,6 +109,7 @@ type Options struct {
 	Genre  string
 	Target float64 // 0 means the calibrated target, else DefaultTarget
 	Source string  // brief or original text to check facts against; empty skips
+	Clean  bool    // fix spelling/typo expectations instead of expecting raw slips
 }
 
 // DefaultTarget is used when the profile is uncalibrated.
@@ -114,26 +127,28 @@ type FeatureScore struct {
 // Note is one actionable instruction, ranked by the points it would recover.
 type Note struct {
 	Points float64 `json:"points"`
-	Kind   string  `json:"kind"` // voice, tell, fact
+	Kind   string  `json:"kind"` // voice, tell, fact, originality
 	Text   string  `json:"text"`
 }
 
 // Result is a scored draft.
 type Result struct {
-	Overall     float64                 `json:"overall"`
-	Resemblance float64                 `json:"resemblance"`
-	TellPenalty float64                 `json:"tell_penalty"`
-	FactPenalty float64                 `json:"fact_penalty"`
-	Band        string                  `json:"band"`
-	Target      float64                 `json:"target"`
-	Pass        bool                    `json:"pass"`
-	Blockers    []string                `json:"blockers,omitempty"`
-	Words       int                     `json:"words"`
-	Genre       string                  `json:"genre,omitempty"`
-	Notes       []Note                  `json:"notes"`
-	Tells       tells.Assessment        `json:"tells"`
-	Facts       *facts.Report           `json:"facts,omitempty"`
-	Features    map[string]FeatureScore `json:"features"`
+	Overall            float64                 `json:"overall"`
+	Resemblance        float64                 `json:"resemblance"`
+	TellPenalty        float64                 `json:"tell_penalty"`
+	FactPenalty        float64                 `json:"fact_penalty"`
+	OriginalityPenalty float64                 `json:"originality_penalty,omitempty"`
+	Band               string                  `json:"band"`
+	Target             float64                 `json:"target"`
+	Pass               bool                    `json:"pass"`
+	Blockers           []string                `json:"blockers,omitempty"`
+	Words              int                     `json:"words"`
+	Genre              string                  `json:"genre,omitempty"`
+	Notes              []Note                  `json:"notes"`
+	Tells              tells.Assessment        `json:"tells"`
+	Facts              *facts.Report           `json:"facts,omitempty"`
+	Originality        *OriginalityReport      `json:"originality,omitempty"`
+	Features           map[string]FeatureScore `json:"features"`
 }
 
 // Score grades a draft against the profile.
@@ -173,8 +188,14 @@ func Score(p *Profile, draft string, o Options) Result {
 	}
 
 	var total, got float64
-	for _, f := range features {
-		total += f.weight
+	for _, name := range featureNames {
+		if _, ok := p.Features[name]; !ok {
+			continue
+		}
+		if name == "spelling_deviation_rate" && (o.Clean || means[name] < slips.CleanPer1000) {
+			continue
+		}
+		total += features[name].weight
 	}
 	total += fwWeight
 
@@ -186,11 +207,26 @@ func Score(p *Profile, draft string, o Options) Result {
 			continue
 		}
 		mean := means[name]
+		if name == "spelling_deviation_rate" && (o.Clean || mean < slips.CleanPer1000) {
+			continue
+		}
 		sigma := clampSigma(name, mean, st.Std)
 		d := df[name]
 		z := (d - mean) / sigma
 		var fs float64
 		switch {
+		case f.quirk:
+			lo, hi := quirkLo*mean, quirkHi*mean
+			switch {
+			case d >= lo && d <= hi:
+				fs, z = 1, 0
+			case d < lo:
+				z = (d - lo) / sigma
+				fs = gauss(z, tol)
+			default:
+				z = (d - hi) / sigma
+				fs = gauss(z, tol)
+			}
 		case f.banded && d >= mean && d <= mean+band*sigma:
 			fs = 1
 		case f.banded && d > mean:
@@ -281,7 +317,48 @@ func Score(p *Profile, draft string, o Options) Result {
 		}
 	}
 
-	r.Overall = round(math.Max(0, r.Resemblance-r.TellPenalty-r.FactPenalty), 1)
+	if orig := checkOriginality(p, draft, o.Genre); orig != nil {
+		r.Originality = orig
+		r.OriginalityPenalty = round(orig.Penalty(), 1)
+		if len(orig.Copied) > 0 {
+			shown := make([]string, 0, min(4, len(orig.Copied)))
+			for _, c := range orig.Copied[:min(4, len(orig.Copied))] {
+				shown = append(shown, fmt.Sprintf("%q", clipRun(c, 80)))
+			}
+			notes = append(notes, Note{5 * float64(len(orig.Copied)), "originality",
+				"Copied word for word from a sample; say it in new words: " + strings.Join(shown, "; ")})
+			r.Blockers = append(r.Blockers, "copies sentences verbatim from a writing sample")
+		}
+		if len(orig.BorrowedSlips) > 0 {
+			notes = append(notes, Note{5 * float64(len(orig.BorrowedSlips)), "originality",
+				"Reused one-off misspellings from the samples (" + quoteList(orig.BorrowedSlips) + "); spell them right and make fresh slips instead if the writer makes slips."})
+			r.Blockers = append(r.Blockers, "reuses a one-off spelling slip from the samples")
+		}
+		if orig.SlipsOver > 0 {
+			notes = append(notes, Note{3 * float64(orig.SlipsOver), "originality",
+				fmt.Sprintf("Too many spelling slips (%d vs ~%d allowed for this length); keep one or two and spell the rest right: %s",
+					len(orig.FreshSlips), orig.SlipsAllowed, quoteList(orig.FreshSlips[:min(5, len(orig.FreshSlips))]))})
+		}
+		if orig.PhrasesOver > 0 {
+			shown := make([]string, 0, min(5, len(orig.BorrowedPhrases)))
+			for _, ph := range orig.BorrowedPhrases[:min(5, len(orig.BorrowedPhrases))] {
+				shown = append(shown, fmt.Sprintf("%q", clipRun(ph, 60)))
+			}
+			notes = append(notes, Note{3 * float64(orig.PhrasesOver), "originality",
+				fmt.Sprintf("Lines lifted from single samples (%d vs ~%d allowed); rephrase them while keeping only usual connectors: %s",
+					len(orig.BorrowedPhrases), orig.PhrasesAllowed, strings.Join(shown, "; "))})
+		}
+		if orig.YouOver {
+			notes = append(notes, Note{3, "originality",
+				fmt.Sprintf("Too much impersonal \"you\" (%.0f vs ~%.0f per 1000 words in this writer's samples); use \"I\" or \"people\" as they do.",
+					orig.YouRate, orig.YouMean)})
+		}
+		if orig.Excess() >= 2 && len(orig.BorrowedSlips) == 0 {
+			r.Blockers = append(r.Blockers, "borrows too many phrases or quirks from the samples")
+		}
+	}
+
+	r.Overall = round(math.Max(0, r.Resemblance-r.TellPenalty-r.FactPenalty-r.OriginalityPenalty), 1)
 	r.Band = "far"
 	if r.Overall >= 80 {
 		r.Band = "close"

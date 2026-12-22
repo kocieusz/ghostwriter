@@ -1,7 +1,7 @@
 # How ghostwriter scores a draft
 
 ```
-overall = resemblance − AI-tell penalty − fact penalty
+overall = resemblance − AI-tell penalty − fact penalty − originality penalty
 pass    = overall ≥ target  and  no blockers
 ```
 
@@ -83,6 +83,25 @@ The draft is compared with the brief:
 
 Capped at 30. Names are matched loosely ("Smith" after "Anna Smith" is fine),
 so a flagged name is usually worth a look rather than certainly invented.
+
+## Originality and anti-parody checks
+
+Each draft is also checked against the writer's own samples so it reads as a
+new piece in their voice rather than a collage of their samples:
+
+- **Verbatim copying**: any 8+ word span copied from a single sample source
+  costs 5 points and blocks the pass (spans repeated across two or more sources
+  are treated as habits and pass).
+- **Borrowed spelling slips**: reusing a misspelling that appeared in only one
+  sample source costs 5 points and blocks the pass. Fresh slips above twice the
+  writer's own rate cost 3 points each.
+- **Borrowed 4-word phrases**: single-source 4-word runs beyond 1.5× the
+  writer's leave-one-out cross-source sharing rate cost 3 points each.
+- **Impersonal "you"**: excessive generic "you" relative to the writer's rate
+  in the same genre costs 3 points (skipped when that genre has no samples).
+
+Total originality penalty is capped at 30. Pass `--clean` to skip spelling-slip
+underuse notes on proofread drafts.
 
 ## Target and calibration
 

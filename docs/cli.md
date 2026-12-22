@@ -237,6 +237,7 @@ ghostwriter score <draft|-> [-g GENRE] [-t TARGET] [-s SOURCE] [--json]
 | `-g`, `--genre` | Blend in that genre's style. If the profile has no such genre, a note goes to stderr and the overall voice is used. |
 | `-t`, `--target` | Pass mark. Default: the calibrated one (75 if uncalibrated). |
 | `-s`, `--source` | The brief or original text. Flags numbers, names and quotes the draft adds or drops; an invented number or quote blocks the pass. |
+| `--clean` | Skip spelling-slip expectations for proofread/clean drafts while keeping rhythm and vocabulary checks. |
 | `--json` | Machine-readable result. |
 
 The draft can be any supported file type, or `-` for stdin. Exits 0 on pass,

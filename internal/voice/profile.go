@@ -29,11 +29,14 @@ type Stat struct {
 	Max  float64 `json:"max"`
 }
 
-// Genre holds per-genre feature means.
+// Genre holds per-genre feature means and baselines.
 type Genre struct {
 	Docs     int                       `json:"docs"`
 	Features map[string]float64        `json:"features"`
 	Tells    map[string]tells.Baseline `json:"tells,omitempty"`
+	YouMean  float64                   `json:"you_mean,omitempty"`
+	YouStd   float64                   `json:"you_std,omitempty"`
+	YouDocs  int                       `json:"you_docs,omitempty"`
 }
 
 // DocInfo is the corpus index stored in the profile.
@@ -54,12 +57,13 @@ type Profile struct {
 	Features    map[string]Stat           `json:"features"`
 	Genres      map[string]Genre          `json:"genres"`
 	Tells       map[string]tells.Baseline `json:"tells"`
+	Originality *OriginalityBaseline      `json:"originality,omitempty"`
 	Calibration *Calibration              `json:"calibration,omitempty"`
 }
 
 // ProfileVersion is bumped when the feature set changes, so old profiles get
 // rebuilt instead of compared against features they don't have.
-const ProfileVersion = 1
+const ProfileVersion = 2
 
 // Build computes a profile from the corpus. It does not calibrate.
 func Build(docs []Doc) *Profile {
@@ -124,6 +128,7 @@ func Build(docs []Doc) *Profile {
 			genre.Tells[id] = gb
 		}
 	}
+	p.Originality = buildOriginality(docs, p.Genres)
 	return p
 }
 
