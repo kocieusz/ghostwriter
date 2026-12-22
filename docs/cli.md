@@ -42,7 +42,7 @@ baseline, pass mark and STYLE.md. Nothing is shared between profiles.
 
 - **Profiles or genres?** Genres (`-g`) separate formats within one voice,
   such as your emails and your essays; they share the overall voice, with genre-specific tell baselines and targets where enough samples exist. Use separate profiles for voices that should never blend: work
-  and personal, different languages, or another writer (with their consent).
+  and personal, different languages, or another writer.
 - **Managing them**: `profiles` lists them. To delete, rename or copy one, use
   the folder under `profiles/` directly. An installed skill names its profile,
   so reinstall it after a rename.
