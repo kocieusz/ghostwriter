@@ -370,12 +370,13 @@ func (a *analyzeCmd) Run(c *cli) error {
 // ---------------------------------------------------------------- score
 
 type scoreCmd struct {
-	Draft  string  `arg:"" help:"Draft to score (.md .txt .docx …), or - for stdin."`
-	Genre  string  `short:"g" help:"Score against this genre's style as well as the overall voice."`
-	Target float64 `short:"t" help:"Pass mark (default: the calibrated one)."`
-	Source string  `short:"s" help:"Brief or original text; flags numbers, names and quotes the draft adds or drops." type:"path" placeholder:"FILE"`
-	Clean  bool    `help:"Skip spelling-slip expectations (for clean/proofread drafts)."`
-	JSON   bool    `help:"Emit JSON (for the agent loop)."`
+	Draft   string  `arg:"" help:"Draft to score (.md .txt .docx …), or - for stdin."`
+	Genre   string  `short:"g" help:"Score against this genre's style as well as the overall voice."`
+	Target  float64 `short:"t" help:"Pass mark (default: the calibrated one)."`
+	Source  string  `short:"s" help:"Brief or original text; flags numbers, names and quotes the draft adds or drops." type:"path" placeholder:"FILE"`
+	Request string  `short:"r" help:"The user's drafting request (adapts first-person and intent checks)."`
+	Clean   bool    `help:"Skip spelling-slip expectations (for clean/proofread drafts)."`
+	JSON    bool    `help:"Emit JSON (for the agent loop)."`
 }
 
 func (s *scoreCmd) Run(c *cli) error {
@@ -387,7 +388,7 @@ func (s *scoreCmd) Run(c *cli) error {
 	if err != nil {
 		return err
 	}
-	opt := voice.Options{Genre: s.Genre, Target: s.Target, Clean: s.Clean}
+	opt := voice.Options{Genre: s.Genre, Target: s.Target, Request: s.Request, Clean: s.Clean}
 	if s.Source != "" {
 		if opt.Source, err = ingest.Read(s.Source); err != nil {
 			return err
@@ -395,7 +396,7 @@ func (s *scoreCmd) Run(c *cli) error {
 	}
 	if s.Genre != "" {
 		if _, ok := vp.Genres[s.Genre]; !ok {
-			fmt.Fprintf(os.Stderr, "note: profile has no %q samples; scoring against the overall voice (genres: %s)\n",
+			fmt.Fprintf(os.Stderr, "note: profile has no %q samples; scoring person-level features with extra slack (genres: %s)\n",
 				s.Genre, strings.Join(skill.Genres(vp), ", "))
 		}
 	}
@@ -535,7 +536,8 @@ func printTells(r tellsReport, base map[string]tells.Baseline, profile string) {
 // ---------------------------------------------------------------- context / prompt
 
 type contextCmd struct {
-	Genre string `short:"g" help:"Show the excerpt for this genre only."`
+	Genre   string `short:"g" help:"Show the excerpt and guidance for this genre."`
+	Request string `short:"r" help:"The user's drafting request (adapts context guidance)."`
 }
 
 func (x *contextCmd) Run(c *cli) error {

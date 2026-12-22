@@ -21,7 +21,7 @@ Everything about the voice lives in the `ghostwriter` CLI (profile
 
 1. **Load the voice.**
    ```bash
-   ghostwriter context -p {{.Profile}} --genre <genre>
+   ghostwriter context -p {{.Profile}} --genre <genre> --request "<the user's request>"
    ```
    It prints STYLE.md, real excerpts to mirror, the writer's signature
    phrases, and the AI patterns this writer never uses. Genres the profile
@@ -39,7 +39,7 @@ Everything about the voice lives in the `ghostwriter` CLI (profile
 
 4. **Score it.**
    ```bash
-   ghostwriter score draft.md -p {{.Profile}} --genre <genre> --source brief.md --json
+   ghostwriter score draft.md -p {{.Profile}} --genre <genre> --source brief.md --request "<the user's request>" --json
    ```
    `pass` needs `overall` at or above `target` and no `blockers`. `notes` are
    ranked by the points each fix recovers. `voice` notes say where you drift

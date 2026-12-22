@@ -229,14 +229,15 @@ Score a draft against the voice. This is the command an agent runs in its
 revise loop. `ghostwriter docs scoring` explains every number in the result.
 
 ```sh
-ghostwriter score <draft|-> [-g GENRE] [-t TARGET] [-s SOURCE] [--json]
+ghostwriter score <draft|-> [-g GENRE] [-t TARGET] [-s SOURCE] [-r REQUEST] [--clean] [--json]
 ```
 
 | Flag | Meaning |
 | --- | --- |
-| `-g`, `--genre` | Blend in that genre's style. If the profile has no such genre, a note goes to stderr and the overall voice is used. |
+| `-g`, `--genre` | Blend in that genre's style. If the profile has no samples for that genre, genre-bound features are skipped and person-level features are scored with extra slack. |
 | `-t`, `--target` | Pass mark. Default: the calibrated one (75 if uncalibrated). |
 | `-s`, `--source` | The brief or original text. Flags numbers, names and quotes the draft adds or drops; an invented number or quote blocks the pass. |
+| `-r`, `--request` | The user's drafting request; a personal request ("how I study", "my landlord") exempts `first_person_rate` from penalizing "I". |
 | `--clean` | Skip spelling-slip expectations for proofread/clean drafts while keeping rhythm and vocabulary checks. |
 | `--json` | Machine-readable result. |
 
@@ -283,12 +284,13 @@ per genre to mirror. The excerpt is the sample most typical of that genre,
 trimmed to about 2400 characters at a paragraph break.
 
 ```sh
-ghostwriter context [-g GENRE]
+ghostwriter context [-g GENRE] [-r REQUEST]
 ```
 
 | Flag | Meaning |
 | --- | --- |
-| `-g`, `--genre` | Show only that genre's excerpt (all genres if the profile has none of it). |
+| `-g`, `--genre` | Show that genre's excerpt and genre guidance (including cross-genre opener warnings when the genre is unseen). |
+| `-r`, `--request` | The user's drafting request, used to tailor context guidance. |
 
 If STYLE.md does not exist yet, the output starts with instructions to write it
 first.

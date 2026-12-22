@@ -49,9 +49,68 @@ func Context(profile, style string, p *voice.Profile, docs []voice.Doc, genre st
 	}
 	b.WriteString("## Fingerprint\n\n")
 	b.WriteString(Fingerprint(p))
+	if guide := GenreGuidance(p, docs, genre, strings.TrimSpace(style) != ""); guide != "" {
+		b.WriteString("\n## Genre guidance\n\n")
+		b.WriteString(guide)
+		b.WriteString("\n")
+	}
 	b.WriteString("\n## Excerpts to mirror\n\n")
 	b.WriteString(Excerpts(p, docs, genre, 2400))
 	return b.String()
+}
+
+// GenreGuidance explains what to take from same-genre samples vs other-genre
+// samples, and warns against leaking recurring openings from other genres.
+func GenreGuidance(p *voice.Profile, docs []voice.Doc, genre string, hasStyle bool) string {
+	if genre == "" || len(docs) == 0 {
+		return ""
+	}
+	var same int
+	othersSet := map[string]bool{}
+	for _, d := range docs {
+		if d.Genre == genre {
+			same++
+		} else {
+			othersSet[d.Genre] = true
+		}
+	}
+	if len(othersSet) == 0 {
+		return ""
+	}
+	others := slices.Sorted(maps.Keys(othersSet))
+	var b strings.Builder
+	if same > 0 {
+		fmt.Fprintf(&b, "- %d of the writer's samples match genre %q: take openings, closings, reader address, formality and set phrases from those.\n", same, genre)
+		fmt.Fprintf(&b, "- Their other samples (%s) show person-level habits (spelling, word choice, punctuation), not how %q is structured.\n", strings.Join(others, ", "), genre)
+		if g, ok := p.Genres[genre]; ok && len(g.Signatures) > 0 && !slices.Equal(g.Signatures, p.Signatures) {
+			fmt.Fprintf(&b, "- Phrases observed in %q: %s.\n", genre, quoted(g.Signatures))
+		}
+	} else {
+		fmt.Fprintf(&b, "- None of the writer's samples are %q (samples are %s).\n", genre, strings.Join(others, ", "))
+		b.WriteString("- Keep what stays with the writer across every genre: spelling and slips, word choice, punctuation and plainness.\n")
+		b.WriteString("- Leave behind habits that belong only to their other genres: openings, closings, set phrases, structure and reader address.\n")
+		if len(p.CrossGenreSignatures) > 0 {
+			fmt.Fprintf(&b, "- Cross-genre phrases safe to use: %s.\n", quoted(p.CrossGenreSignatures))
+		}
+		if warnings := voice.CrossGenreOpeners(docs, genre); len(warnings) > 0 {
+			parts := make([]string, 0, len(warnings))
+			for _, w := range warnings {
+				parts = append(parts, fmt.Sprintf("%s (%q...)", w.Genre, capitalizeFirst(w.Opening)))
+			}
+			fmt.Fprintf(&b, "- Do not open the way their other genres do: %s.\n", strings.Join(parts, "; "))
+		}
+	}
+	if hasStyle {
+		fmt.Fprintf(&b, "- STYLE.md covers all genres: apply its structural/opening advice only where it describes %q.\n", genre)
+	}
+	return b.String()
+}
+
+func capitalizeFirst(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }
 
 // Fingerprint summarises the profile in prose the agent can act on.

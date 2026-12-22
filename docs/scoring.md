@@ -51,7 +51,14 @@ it fair:
   draft over one.
 - **Short drafts** are scored more gently, since rates over 100 words are noisy.
 - **`--genre`** blends that genre's means with the overall voice, weighted by
-  how many samples the genre has.
+  how many samples the genre has, and narrows signature phrases to those seen
+  in that genre. When the profile has **no samples** for the requested genre,
+  genre-bound features (sentence length, paragraphing, connectives, pronouns,
+  hedges, contractions, signatures) are skipped and the remaining person-level
+  features are scored with 1.5× wider tolerance.
+- **`--request`** adapts scoring to the prompt: a personal request mentioning
+  "I"/"me"/"my" skips `first_person_rate` so personal pieces aren't penalized
+  for using first person.
 
 ## AI-tell penalty
 

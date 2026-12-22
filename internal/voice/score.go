@@ -106,10 +106,11 @@ const (
 
 // Options tune one scoring run.
 type Options struct {
-	Genre  string
-	Target float64 // 0 means the calibrated target, else DefaultTarget
-	Source string  // brief or original text to check facts against; empty skips
-	Clean  bool    // fix spelling/typo expectations instead of expecting raw slips
+	Genre   string
+	Target  float64 // 0 means the calibrated target, else DefaultTarget
+	Source  string  // brief or original text to check facts against; empty skips
+	Request string  // user's drafting request (used for personal-request and intent checks)
+	Clean   bool    // fix spelling/typo expectations instead of expecting raw slips
 }
 
 // DefaultTarget is used when the profile is uncalibrated.
@@ -144,6 +145,7 @@ type Result struct {
 	Blockers           []string                `json:"blockers,omitempty"`
 	Words              int                     `json:"words"`
 	Genre              string                  `json:"genre,omitempty"`
+	UnseenGenre        bool                    `json:"unseen_genre,omitempty"`
 	Notes              []Note                  `json:"notes"`
 	Tells              tells.Assessment        `json:"tells"`
 	Facts              *facts.Report           `json:"facts,omitempty"`
@@ -153,10 +155,25 @@ type Result struct {
 
 // Score grades a draft against the profile.
 func Score(p *Profile, draft string, o Options) Result {
-	opt := stylo.Options{Signatures: p.Signatures, Openers: p.Openers}
+	sigs := p.Signatures
+	unseenGenre := false
+	if o.Genre != "" {
+		if g, ok := p.Genres[o.Genre]; ok {
+			if len(g.Signatures) > 0 {
+				sigs = g.Signatures
+			}
+		} else {
+			unseenGenre = true
+			sigs = p.CrossGenreSignatures
+		}
+	}
+	opt := stylo.Options{Signatures: sigs, Openers: p.Openers}
 	df := stylo.Features(draft, opt)
 	words := stylo.WordCount(draft)
-	r := Result{Words: words, Features: map[string]FeatureScore{}, Target: o.Target}
+	r := Result{Words: words, Features: map[string]FeatureScore{}, Target: o.Target, UnseenGenre: unseenGenre}
+	if o.Genre != "" {
+		r.Genre = o.Genre
+	}
 	if r.Target == 0 {
 		r.Target = DefaultTarget
 		if p.Calibration != nil {
@@ -174,9 +191,12 @@ func Score(p *Profile, draft string, o Options) Result {
 	if g, ok := p.Genres[o.Genre]; ok && o.Genre != "" {
 		// shrink the genre mean toward the global one: a genre with two
 		// samples is a hint, not a fingerprint
-		r.Genre = o.Genre
 		k := 2.0
 		for f, gm := range g.Features {
+			if f == "signature_rate" && len(g.Signatures) > 0 && !slices.Equal(g.Signatures, p.Signatures) {
+				means[f] = gm
+				continue
+			}
 			means[f] = (float64(g.Docs)*gm + k*means[f]) / (float64(g.Docs) + k)
 		}
 	}
@@ -187,12 +207,26 @@ func Score(p *Profile, draft string, o Options) Result {
 		tol *= math.Min(2, math.Sqrt(float64(p.MedianWords)/float64(words)))
 	}
 
-	var total, got float64
-	for _, name := range featureNames {
+	personalReq := IsPersonalRequest(o.Request)
+	skipFeature := func(name string) bool {
 		if _, ok := p.Features[name]; !ok {
-			continue
+			return true
 		}
 		if name == "spelling_deviation_rate" && (o.Clean || means[name] < slips.CleanPer1000) {
+			return true
+		}
+		if unseenGenre && genreBoundFeatures[name] {
+			return true
+		}
+		if personalReq && name == "first_person_rate" {
+			return true
+		}
+		return false
+	}
+
+	var total, got float64
+	for _, name := range featureNames {
+		if skipFeature(name) {
 			continue
 		}
 		total += features[name].weight
@@ -201,16 +235,16 @@ func Score(p *Profile, draft string, o Options) Result {
 
 	notes := []Note{}
 	for _, name := range featureNames {
+		if skipFeature(name) {
+			continue
+		}
 		f := features[name]
-		st, ok := p.Features[name]
-		if !ok {
-			continue
-		}
+		st := p.Features[name]
 		mean := means[name]
-		if name == "spelling_deviation_rate" && (o.Clean || mean < slips.CleanPer1000) {
-			continue
-		}
 		sigma := clampSigma(name, mean, st.Std)
+		if unseenGenre {
+			sigma *= unseenGenreWiden
+		}
 		d := df[name]
 		z := (d - mean) / sigma
 		var fs float64
@@ -248,8 +282,8 @@ func Score(p *Profile, draft string, o Options) Result {
 			continue
 		}
 		msg = fmt.Sprintf(msg, d, mean)
-		if name == "signature_rate" && len(p.Signatures) > 0 {
-			msg += ", e.g. " + quoteList(p.Signatures[:min(4, len(p.Signatures))])
+		if name == "signature_rate" && len(sigs) > 0 {
+			msg += ", e.g. " + quoteList(sigs[:min(4, len(sigs))])
 		}
 		if name == "pct_writer_openers" && len(p.Openers) > 0 {
 			msg += " Their usual openers: " + quoteList(p.Openers) + "."
