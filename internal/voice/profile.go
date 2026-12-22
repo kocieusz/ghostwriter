@@ -31,12 +31,13 @@ type Stat struct {
 
 // Genre holds per-genre feature means and baselines.
 type Genre struct {
-	Docs     int                       `json:"docs"`
-	Features map[string]float64        `json:"features"`
-	Tells    map[string]tells.Baseline `json:"tells,omitempty"`
-	YouMean  float64                   `json:"you_mean,omitempty"`
-	YouStd   float64                   `json:"you_std,omitempty"`
-	YouDocs  int                       `json:"you_docs,omitempty"`
+	Docs       int                       `json:"docs"`
+	Features   map[string]float64        `json:"features"`
+	Signatures []string                  `json:"signatures,omitempty"`
+	Tells      map[string]tells.Baseline `json:"tells,omitempty"`
+	YouMean    float64                   `json:"you_mean,omitempty"`
+	YouStd     float64                   `json:"you_std,omitempty"`
+	YouDocs    int                       `json:"you_docs,omitempty"`
 }
 
 // DocInfo is the corpus index stored in the profile.
@@ -48,17 +49,18 @@ type DocInfo struct {
 
 // Profile is the writer's fingerprint.
 type Profile struct {
-	Version     int                       `json:"version"`
-	Docs        []DocInfo                 `json:"docs"`
-	TotalWords  int                       `json:"total_words"`
-	MedianWords int                       `json:"median_words"`
-	Signatures  []string                  `json:"signatures"`
-	Openers     []string                  `json:"openers"`
-	Features    map[string]Stat           `json:"features"`
-	Genres      map[string]Genre          `json:"genres"`
-	Tells       map[string]tells.Baseline `json:"tells"`
-	Originality *OriginalityBaseline      `json:"originality,omitempty"`
-	Calibration *Calibration              `json:"calibration,omitempty"`
+	Version              int                       `json:"version"`
+	Docs                 []DocInfo                 `json:"docs"`
+	TotalWords           int                       `json:"total_words"`
+	MedianWords          int                       `json:"median_words"`
+	Signatures           []string                  `json:"signatures"`
+	CrossGenreSignatures []string                  `json:"cross_genre_signatures,omitempty"`
+	Openers              []string                  `json:"openers"`
+	Features             map[string]Stat           `json:"features"`
+	Genres               map[string]Genre          `json:"genres"`
+	Tells                map[string]tells.Baseline `json:"tells"`
+	Originality          *OriginalityBaseline      `json:"originality,omitempty"`
+	Calibration          *Calibration              `json:"calibration,omitempty"`
 }
 
 // ProfileVersion is bumped when the feature set changes, so old profiles get
@@ -128,6 +130,7 @@ func Build(docs []Doc) *Profile {
 			genre.Tells[id] = gb
 		}
 	}
+	p.CrossGenreSignatures = partitionSignatures(p.Signatures, docs, p.Genres)
 	p.Originality = buildOriginality(docs, p.Genres)
 	return p
 }

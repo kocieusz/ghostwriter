@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"github.com/kocieusz/ghostwriter/internal/voice"
 )
 
 func vars() SkillVars {
@@ -78,5 +79,17 @@ func TestDescriptionTooLong(t *testing.T) {
 	v.Writer = strings.Repeat("x", 400)
 	if _, err := RenderSkill(v); err == nil {
 		t.Fatal("over-long description accepted")
+	}
+}
+
+func TestGenreGuidanceWarnsOnUnseenGenreOpeners(t *testing.T) {
+	docs := []voice.Doc{
+		{Name: "essay_1.txt", Genre: "essay", Text: "These days many people commute by train every morning."},
+		{Name: "essay_2.txt", Genre: "essay", Text: "These days remote work changes how offices run."},
+	}
+	p := voice.Build(docs)
+	guide := GenreGuidance(p, docs, "email", true)
+	if !strings.Contains(guide, `None of the writer's samples are "email"`) || !strings.Contains(guide, `"These days"`) {
+		t.Fatalf("expected unseen genre opener warning, got:\n%s", guide)
 	}
 }

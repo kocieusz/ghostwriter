@@ -228,3 +228,61 @@ func TestCleanModeSkipsSpellingDeviationFeature(t *testing.T) {
 		t.Fatal("expected spelling_deviation_rate to be skipped in clean mode")
 	}
 }
+
+func TestUnseenGenreDropsGenreBoundFeatures(t *testing.T) {
+	p := Build(corpus(t))
+	r := Score(p, inVoice, Options{Genre: "social", Target: 1})
+	if !r.UnseenGenre {
+		t.Fatal("expected UnseenGenre=true for genre with no samples")
+	}
+	for _, dropped := range []string{"mean_sentence_len", "first_person_rate", "discourse_marker_rate", "signature_rate"} {
+		if _, ok := r.Features[dropped]; ok {
+			t.Errorf("genre-bound feature %q should be skipped for unseen genre", dropped)
+		}
+	}
+	if _, ok := r.Features["mean_word_len"]; !ok {
+		t.Error("person-level feature mean_word_len should still be scored for unseen genre")
+	}
+}
+
+func TestPersonalRequestSkipsFirstPersonRate(t *testing.T) {
+	p := Build(corpus(t))
+	if !IsPersonalRequest("Write an essay on how I study for exams") {
+		t.Fatal("expected personal request to be detected")
+	}
+	if IsPersonalRequest("Write an essay on reducing urban car traffic") {
+		t.Fatal("impersonal request misclassified as personal")
+	}
+	r := Score(p, inVoice, Options{Genre: "report", Request: "Update on my work this week", Target: 1})
+	if _, ok := r.Features["first_person_rate"]; ok {
+		t.Fatal("first_person_rate should be skipped for personal requests")
+	}
+}
+
+func TestCrossGenreOpenersSkipsHeadingsAndLists(t *testing.T) {
+	docs := []Doc{
+		{Name: "essay_1.txt", Genre: "essay", Text: "# Essay Title\n\n- bullet item\n\nThese days many people commute by train."},
+		{Name: "essay_2.txt", Genre: "essay", Text: "## Another Heading\n\nThese days remote work is far more common."},
+		{Name: "email_1.txt", Genre: "email", Text: "Hi team, please review the slides before Friday."},
+	}
+	warnings := CrossGenreOpeners(docs, "email")
+	if len(warnings) != 1 || warnings[0].Opening != "these days" || warnings[0].Genre != "essay" {
+		t.Fatalf("unexpected opener warnings: %+v", warnings)
+	}
+}
+
+func TestGenreSignaturesFilteredPerGenre(t *testing.T) {
+	docs := []Doc{
+		{Name: "essay_1.txt", Genre: "essay", Text: "In conclusion modern trains save energy. Honestly speaking fast routes matter."},
+		{Name: "essay_2.txt", Genre: "essay", Text: "In conclusion green buses help towns. Honestly speaking tickets should stay cheap."},
+		{Name: "email_1.txt", Genre: "email", Text: "Honestly speaking the printer jammed again before lunch."},
+		{Name: "email_2.txt", Genre: "email", Text: "Honestly speaking toner needs replacing today."},
+	}
+	p := Build(docs)
+	if !slices.Contains(p.CrossGenreSignatures, "honestly speaking") {
+		t.Fatalf("expected 'honestly speaking' in cross-genre signatures, got %q", p.CrossGenreSignatures)
+	}
+	if slices.Contains(p.Genres["email"].Signatures, "in conclusion") {
+		t.Fatalf("essay-only signature leaked into email genre: %q", p.Genres["email"].Signatures)
+	}
+}
