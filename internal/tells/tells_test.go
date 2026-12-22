@@ -150,3 +150,26 @@ func TestLongDocumentUsesExcessDensity(t *testing.T) {
 		t.Fatal("hard tell must still block long documents")
 	}
 }
+
+func TestPerWordAIVocabularyBaseline(t *testing.T) {
+	base := map[string]Baseline{
+		"ai_vocabulary": {
+			Rate:    10,
+			DocFrac: 0.5,
+			Words: map[string]Baseline{
+				"crucial": {Rate: 10, DocFrac: 0.5},
+			},
+		},
+	}
+	// Using the writer's own word ("crucial") should incur 0 penalty.
+	ok := Assess(Detect("This step is crucial for our release."), 100, base)
+	if ok.Penalty != 0 {
+		t.Fatalf("writer's own word 'crucial' penalized: %+v", ok)
+	}
+	// Using an unused AI word ("delve") must still be penalized even though "crucial" is allowed.
+	bad := Assess(Detect("Let us delve into this crucial tapestry."), 100, base)
+	f := find(bad, "ai_vocabulary")
+	if f == nil || f.Excess != 2 || f.Penalty == 0 {
+		t.Fatalf("expected unused words 'delve' and 'tapestry' to count as excess=2: %+v", f)
+	}
+}

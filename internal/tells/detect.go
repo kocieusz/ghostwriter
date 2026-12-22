@@ -77,9 +77,63 @@ func Rates(text string) map[string]float64 {
 
 // Baseline is how often the writer's own corpus shows a rule: the mean rate
 // per 1000 words and the share of documents with at least one sighting.
+// Words records per-word baselines for ai_vocabulary so a writer's own word
+// (e.g. "crucial") stays allowed without excusing unused AI vocabulary ("delve").
 type Baseline struct {
-	Rate    float64 `json:"rate"`
-	DocFrac float64 `json:"doc_frac"`
+	Rate    float64             `json:"rate"`
+	DocFrac float64             `json:"doc_frac"`
+	Words   map[string]Baseline `json:"words,omitempty"`
+}
+
+var vocabStemRules = []struct {
+	prefix string
+	canon  string
+}{
+	{"delv", "delve"},
+	{"intricat", "intricate"},
+	{"intricac", "intricate"},
+	{"meticulous", "meticulous"},
+	{"bolster", "bolster"},
+	{"garner", "garner"},
+	{"underscor", "underscore"},
+	{"showcas", "showcase"},
+	{"enhanc", "enhance"},
+	{"embark", "embark"},
+	{"streamlin", "streamline"},
+	{"synerg", "synergy"},
+	{"leverag", "leverage"},
+	{"align", "align with"},
+	{"resonat", "resonate"},
+}
+
+// VocabKey normalizes an ai_vocabulary hit match to a canonical word/lemma key.
+func VocabKey(match string) string {
+	s := strings.ToLower(strings.Trim(match, " \t\n.,;:!?\"'()"))
+	for _, r := range vocabStemRules {
+		if strings.HasPrefix(s, r.prefix) {
+			return r.canon
+		}
+	}
+	return s
+}
+
+// VocabRates returns occurrences per 1000 words for each canonical ai_vocabulary
+// word found in text.
+func VocabRates(text string) map[string]float64 {
+	n := float64(max(stylo.WordCount(text), 1))
+	counts := map[string]int{}
+	for _, h := range Detect(text) {
+		if h.Rule == "ai_vocabulary" {
+			if k := VocabKey(h.Match); k != "" {
+				counts[k]++
+			}
+		}
+	}
+	out := make(map[string]float64, len(counts))
+	for k, c := range counts {
+		out[k] = 1000 * float64(c) / n
+	}
+	return out
 }
 
 // Finding is the verdict on one rule for one draft.
@@ -133,13 +187,48 @@ func Assess(hits []Hit, words int, base map[string]Baseline) Assessment {
 		}
 		b := base[r.ID]
 		allowed := 0.0
-		if r.Strength != Hard && b.DocFrac > 0 {
-			allowed = 1.25*b.Rate*float64(words)/1000 + 1
+		excess := 0.0
+		ex := examples[r.ID]
+		if r.ID == "ai_vocabulary" && len(b.Words) > 0 {
+			wordCounts := map[string]int{}
+			wordHits := map[string][]Hit{}
+			for _, h := range hits {
+				if h.Rule != "ai_vocabulary" {
+					continue
+				}
+				k := VocabKey(h.Match)
+				wordCounts[k]++
+				wordHits[k] = append(wordHits[k], h)
+			}
+			var excessEx []Hit
+			for k, wc := range wordCounts {
+				wb := b.Words[k]
+				wa := 0.0
+				if wb.DocFrac > 0 {
+					wa = 1.25*wb.Rate*float64(words)/1000 + 1
+				}
+				allowed += wa
+				if we := math.Max(0, float64(wc)-wa); we > 0 {
+					excess += we
+					for _, h := range wordHits[k] {
+						if len(excessEx) < 3 {
+							excessEx = append(excessEx, h)
+						}
+					}
+				}
+			}
+			if len(excessEx) > 0 {
+				ex = excessEx
+			}
+		} else {
+			if r.Strength != Hard && b.DocFrac > 0 {
+				allowed = 1.25*b.Rate*float64(words)/1000 + 1
+			}
+			excess = math.Max(0, float64(c)-allowed)
 		}
-		excess := math.Max(0, float64(c)-allowed)
 		f := Finding{
 			Rule: r.ID, Name: r.Name, Strength: r.Strength.String(), Count: c,
-			Allowed: round1(allowed), Excess: round1(excess), Fix: r.Fix, Examples: examples[r.ID],
+			Allowed: round1(allowed), Excess: round1(excess), Fix: r.Fix, Examples: ex,
 		}
 		if excess > 0 {
 			overTotal++

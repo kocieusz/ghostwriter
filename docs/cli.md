@@ -223,6 +223,32 @@ ghostwriter analyze --exclude running && ghostwriter score essays/running.md -g 
 ghostwriter analyze     # rebuild with everything afterwards
 ```
 
+## eval
+
+Measure how well the profile separates your own writing (source-grouped
+leave-one-out) from impostors and marker-stuffed gaming drafts. Reports
+ROC-AUC with a 95% bootstrap confidence interval, AUC against stuffed gaming
+copies, equal-error rate (EER), Youden's J best threshold, and optional
+cross-genre holdout AUC.
+
+```sh
+ghostwriter eval [-i DIR]... [--no-default-impostors] [-t TARGET] [--by-genre] [--json]
+```
+
+| Flag | Meaning |
+| --- | --- |
+| `-i`, `--impostors` | Folder of extra impostor drafts to test against (repeatable). |
+| `--no-default-impostors` | Skip the built-in generic AI reference drafts. |
+| `-t`, `--target` | Pass mark for pass-rate counts (default: calibrated target). |
+| `--by-genre` | Also score each genre against profiles built from all other genres. |
+| `--json` | Emit the full evaluation report as JSON. |
+
+```sh
+ghostwriter eval
+ghostwriter eval --by-genre -i ./ai-drafts/
+ghostwriter eval --json
+```
+
 ## score
 
 Score a draft against the voice. This is the command an agent runs in its

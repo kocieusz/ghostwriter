@@ -81,20 +81,30 @@ github.com/kocieusz/ghostwriter and set it up with my writing in ~/writing"*.
 
 <img src="assets/engine.svg" alt="A tmux session: ghostwriter analyze turns six samples into per-measurement ranges and a pass mark of 77; ghostwriter score flags AI patterns in a draft and scores it 47.8; the revised draft scores 82.5 and passes" width="780">
 
-Each draft gets a score out of 100, built from three checks:
+Each draft gets a score out of 100, built from five checks:
 
-- **Voice**: about 30 measurements of your writing (sentence rhythm, paragraph
-  shape, connectives, punctuation, hedging, signature phrases and quirks)
-  compared with your samples.
+- **Voice**: ~30 measurements of your writing (sentence rhythm, paragraph
+  shape, nominalization density, connectives, punctuation, hedging, signature
+  phrases and quirks) compared with your samples, with genre-aware adaptation
+  and sentence-level pointers on every note.
 - **AI tells**: 28 families of patterns models overuse, such as "not X but Y",
   "at its core" and one-line closers. Each counts only beyond the rate your own
-  writing uses it, so your real habits are kept.
+  writing uses it (with per-word baselines for AI vocabulary), so your real
+  habits are kept.
 - **Facts**: numbers, names and quotes compared with the brief. Inventing one
   fails the draft.
+- **Originality**: blocks verbatim copies and reused one-off typos from your
+  samples, and caps over-borrowing so drafts sound like you rather than a
+  collage of your corpus.
+- **Formatting**: genre- and request-aware budgets for titles, headings, lists,
+  bold, italics, tables and links, plus `ghostwriter tidy` for Google Docs
+  Markdown or plain keyboard text.
 
-The pass mark is calibrated per writer: your own samples should pass, generic
-AI drafts should not. The agent runs the loop itself (load your voice, write,
-score, fix the ranked notes, repeat) and hands you the result with its score.
+The pass mark is calibrated per writer (including marker-stuffed gaming checks,
+and verifiable with `ghostwriter eval` for ROC-AUC, EER and cross-genre
+holdout): your own samples should pass, generic and stuffed AI drafts should
+not. The agent runs the loop itself (load your voice, write, score, fix the
+ranked notes, repeat) and hands you the result with its score.
 
 Several voices, such as work and personal, live in separate profiles (`-p work`).
 

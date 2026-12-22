@@ -50,6 +50,7 @@ var (
 	capWordRe     = regexp.MustCompile(`^[\p{Lu}][\p{Ll}]+$`)
 	startsIRe     = regexp.MustCompile(`^\W*I\b`)
 	midMayRe      = regexp.MustCompile(`([^\s.!?])(\s+)May\b`)
+	nominalRe     = regexp.MustCompile(`(?i)\b[a-z]{3,}(?:tion|sion|ment|ness|ity|ance|ence|ancy|ency)s?\b`)
 )
 
 // commonWords are ordinary English words that should not be capitalised
@@ -199,6 +200,7 @@ func Features(text string, opt Options) map[string]float64 {
 	f["intensifier_rate"] = per1k(CountPhrases(toks, Intensifiers))
 	f["signature_rate"] = per1k(CountPhrases(toks, opt.Signatures))
 	f["contraction_rate"] = per1k(len(contractionRe.FindAllString(strings.ToLower(text), -1)))
+	f["nominalization_rate"] = per1k(Nominalizations(text))
 
 	// --- quirks ---------------------------------------------------------
 	f["lowercase_i_rate"] = per1k(len(lowerIRe.FindAllString(text, -1)))
@@ -260,6 +262,11 @@ func CapAnomalies(sents []string, lowerVocab map[string]bool) []string {
 // WordCount counts prose words, ignoring code, URLs, and Markdown markup.
 func WordCount(text string) int {
 	return len(Words(Mask(Unmark(MaskCode(Normalize(text))))))
+}
+
+// Nominalizations counts -tion/-sion/-ment/-ness/-ity/-ance/-ence nouns in s.
+func Nominalizations(s string) int {
+	return len(nominalRe.FindAllString(s, -1))
 }
 
 // MeanStd returns the population mean and standard deviation.

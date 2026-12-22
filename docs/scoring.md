@@ -32,7 +32,7 @@ About 30 features compared with the writer's corpus:
 | Group | Features |
 | --- | --- |
 | Rhythm | mean sentence length, its spread and variation, share of long (30+ words) and very short (≤6) sentences |
-| Shape | sentences per paragraph, share of one-sentence paragraphs, word length, vocabulary richness |
+| Shape | sentences per paragraph, share of one-sentence paragraphs, word length, vocabulary richness, nominalization rate (`-tion`/`-ment`/`-ness` density, penalized only above the writer's range) |
 | Flow | connectives, paragraphs opening with a connective, sentences opening with So/And/But/Also, the writer's usual openers |
 | Punctuation | commas per sentence, long run-on sentences, semicolons, questions, exclamations, parentheses |
 | Stance | first and second person, "I think"-style framing, hedges, intensifiers, contractions |
@@ -73,7 +73,10 @@ it fair:
 
 **Excess** is measured against the writer: a rule their samples use is
 allowed at 1.25 × their rate for the draft's length, plus one; a rule they
-never use is allowed zero. For documents over 1,000 words, soft penalties use excess sightings per 1,000 words. Hard tells ignore the baseline and always block. With a known genre, its observed tell rates are blended with the overall writer baseline. The total penalty
+never use is allowed zero. For `ai_vocabulary`, baselines are tracked **per
+word** (and normalized across inflections) so a writer who genuinely uses
+"crucial" keeps it without excusing unused AI words like "delve" or "tapestry".
+For documents over 1,000 words, soft penalties use excess sightings per 1,000 words. Hard tells ignore the baseline and always block. With a known genre, its observed tell rates are blended with the overall writer baseline. The total penalty
 is capped at 60. Code, URLs, quoted speech and blockquotes are not checked.
 
 ## Fact penalty (with `--source`)
@@ -178,7 +181,7 @@ rule allows it (`allowed` 1.8, `penalty` 0).
 | --- | --- |
 | `pass` | `overall ≥ target` and `blockers` is empty. |
 | `blockers` | Reasons the draft fails whatever its score: a hard tell, or an invented number or quote. Omitted when empty. |
-| `notes` | What to fix, sorted by `points` recovered. `kind` is `voice`, `tell` or `fact`. Tell notes quote each line as `L<line> "<match>"`. |
+| `notes` | What to fix, sorted by `points` recovered. `kind` is `voice`, `tell`, `fact`, `originality`, or `format`. Tell notes quote each line as `L<line> "<match>"`; voice notes include `look_at` snippets quoting the offending sentences. |
 | `tells.findings` | Per rule: `count`, `allowed` (from the writer's rate), `excess`, `penalty`, `fix`, up to three `examples` with line numbers. |
 | `facts` | Present only with `--source`. Empty lists are omitted. |
 | `features` | Per feature: the draft's value, the writer's mean, `z` in standard deviations, `score` 0–1, `points_lost`. |

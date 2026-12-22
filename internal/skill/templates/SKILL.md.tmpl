@@ -83,6 +83,8 @@ Always pass `-p {{.Profile}}`.
 | add their writing (files, folders, pasted text) | `ghostwriter add <paths>` (folders are walked recursively; `-g <genre>` per folder if filenames carry no genre; `-` reads stdin) |
 | see or remove samples | `ghostwriter ls`, `ghostwriter rm <name>` |
 | update the voice after adding or removing samples | `ghostwriter analyze`, then report its calibration line |
+| evaluate separation (ROC-AUC, EER, gaming resistance) | `ghostwriter eval --by-genre` |
+| normalize a draft to Google Docs Markdown or plain text | `ghostwriter tidy <file> [-m docs\|plain]` |
 | write or refresh STYLE.md | `ghostwriter prompt style`, then save STYLE.md where it says |
 | check any text for AI tells | `ghostwriter tells <file>` |
 
