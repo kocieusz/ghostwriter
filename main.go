@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/alecthomas/kong"
@@ -32,6 +33,7 @@ type cli struct {
 	Rm       rmCmd       `cmd:"" help:"Remove samples from a profile."`
 	Profiles profilesCmd `cmd:"" help:"List profiles."`
 	Analyze  analyzeCmd  `cmd:"" help:"Build the fingerprint from the samples and calibrate the pass mark."`
+	Eval     evalCmd     `cmd:"" help:"Measure how well the profile separates your samples from impostors and marker-stuffed gaming drafts."`
 	Score    scoreCmd    `cmd:"" help:"Score a draft against the voice (exit 1 if it fails)."`
 	Tells    tellsCmd    `cmd:"" help:"List AI-writing tells in one or more texts (exit 1 on a hard tell)."`
 	Tidy     tidyCmd     `cmd:"" help:"Normalize a draft to Google Docs-safe Markdown or plain keyboard text."`
@@ -465,8 +467,131 @@ func printScore(r voice.Result) {
 	fmt.Println("What to change (most points first):")
 	for i, n := range r.Notes {
 		fmt.Printf("  %2d. [%s −%.1f] %s\n", i+1, n.Kind, n.Points, n.Text)
+		for _, s := range n.LookAt {
+			fmt.Printf("        → %q\n", s)
+		}
 	}
 	fmt.Println()
+}
+
+// ---------------------------------------------------------------- eval
+
+type evalCmd struct {
+	Impostors          []string `short:"i" help:"Folder of extra impostor drafts to test against (repeatable)." placeholder:"DIR"`
+	NoDefaultImpostors bool     `help:"Skip the built-in generic AI reference drafts."`
+	Target             float64  `short:"t" help:"Pass mark for pass-rate counts (default: calibrated target)."`
+	ByGenre            bool     `help:"Also run cross-genre holdout (score each genre against profiles built from other genres)."`
+	JSON               bool     `help:"Emit JSON."`
+}
+
+func (e *evalCmd) Run(c *cli) error {
+	sp, err := c.open()
+	if err != nil {
+		return err
+	}
+	docs, err := sp.Corpus()
+	if err != nil {
+		return err
+	}
+	if len(docs) == 0 {
+		return fmt.Errorf("profile %q has no samples; add some with `ghostwriter add -p %s <files>`", sp.Name, sp.Name)
+	}
+	var extra []voice.Doc
+	for _, dir := range e.Impostors {
+		err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() && path != dir && strings.HasPrefix(d.Name(), ".") {
+				return filepath.SkipDir
+			}
+			if !d.IsDir() && ingest.Supported(path) && !strings.HasPrefix(d.Name(), ".") {
+				text, readErr := ingest.Read(path)
+				if readErr != nil {
+					fmt.Fprintf(os.Stderr, "  ! skipped impostor %s: %v\n", path, readErr)
+					return nil
+				}
+				name := filepath.Base(path)
+				extra = append(extra, voice.Doc{Name: name, Genre: ingest.Genre(name), Words: stylo.WordCount(text), Text: text})
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+	}
+	rep, err := voice.Eval(docs, extra, voice.EvalOptions{
+		Target:             e.Target,
+		ByGenre:            e.ByGenre,
+		NoDefaultImpostors: e.NoDefaultImpostors,
+	})
+	if err != nil {
+		return err
+	}
+	if e.JSON {
+		return printJSON(rep)
+	}
+	printEval(rep)
+	return nil
+}
+
+func printEval(rep *voice.EvalReport) {
+	line := func(label string, s voice.ScoreSummary, passed int) {
+		fmt.Printf("  %-28s min %5.1f  median %5.1f  max %5.1f   pass@%.0f: %d/%d\n",
+			label, s.Min, s.Median, s.Max, rep.Target, passed, s.N)
+	}
+	fmt.Printf("\nWriter: %d docs, %d words  |  impostors: %d (+%d stuffed)\n\n",
+		rep.NDocs, rep.TotalWords, rep.Impostors.N, rep.StuffedImpostors.N)
+	line("genuine (leave-one-out)", rep.GenuineLOO, rep.PassAtTarget.Genuine)
+	line("impostors", rep.Impostors, rep.PassAtTarget.Impostors)
+	line("stuffed impostors (gaming)", rep.StuffedImpostors, rep.PassAtTarget.Stuffed)
+	fmt.Printf("\n  AUC genuine vs impostors: %.2f  (95%% CI %.2f–%.2f)\n",
+		rep.AUCVsImpostors, rep.AUCVsImpostorsCI95[0], rep.AUCVsImpostorsCI95[1])
+	fmt.Printf("  AUC genuine vs stuffed:   %.2f\n", rep.AUCVsStuffed)
+	fmt.Printf("  Equal-error rate:         %.0f%%  (at %.1f)\n", 100*rep.EER, rep.EERThreshold)
+	fmt.Printf("  Best threshold:           %.1f  -> genuine pass %.0f%%, impostors pass %.0f%%\n",
+		rep.BestThreshold, 100*rep.BestThresholdGenuinePass, 100*rep.BestThresholdImpostorPass)
+	if rep.CrossGenre != nil {
+		fmt.Printf("\n  Cross-genre genuine:      median %.1f, min %.1f  |  AUC vs impostors %.2f\n",
+			rep.CrossGenre.Genuine.Median, rep.CrossGenre.Genuine.Min, rep.CrossGenre.AUCVsImpostors)
+	}
+	lowest := slices.Clone(rep.Genuine)
+	slices.SortFunc(lowest, func(a, b voice.ScoredDoc) int {
+		switch {
+		case a.Score < b.Score:
+			return -1
+		case a.Score > b.Score:
+			return 1
+		default:
+			return strings.Compare(a.Name, b.Name)
+		}
+	})
+	var lowParts []string
+	for _, d := range lowest[:min(3, len(lowest))] {
+		lowParts = append(lowParts, fmt.Sprintf("%s %.0f", d.Name, d.Score))
+	}
+	negAll := make([]voice.ScoredDoc, 0, len(rep.ImpostorScores)+len(rep.StuffedScores))
+	negAll = append(negAll, rep.ImpostorScores...)
+	for _, d := range rep.StuffedScores {
+		d.Name += " (stuffed)"
+		negAll = append(negAll, d)
+	}
+	slices.SortFunc(negAll, func(a, b voice.ScoredDoc) int {
+		switch {
+		case a.Score > b.Score:
+			return -1
+		case a.Score < b.Score:
+			return 1
+		default:
+			return strings.Compare(a.Name, b.Name)
+		}
+	})
+	var highParts []string
+	for _, d := range negAll[:min(3, len(negAll))] {
+		highParts = append(highParts, fmt.Sprintf("%s %.0f", d.Name, d.Score))
+	}
+	fmt.Printf("\n  Lowest genuine:   %s\n", strings.Join(lowParts, ", "))
+	fmt.Printf("  Highest impostor: %s\n\n", strings.Join(highParts, ", "))
 }
 
 // ---------------------------------------------------------------- tells

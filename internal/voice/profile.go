@@ -115,6 +115,8 @@ func Build(docs []Doc) *Profile {
 	for _, r := range tells.Rules {
 		p.Tells[r.ID] = tells.Baseline{}
 	}
+	globalVocab := map[string]tells.Baseline{}
+	genreVocab := map[string]map[string]tells.Baseline{}
 	for _, d := range docs {
 		for id, rate := range tells.Rates(d.Text) {
 			b := p.Tells[id]
@@ -131,6 +133,35 @@ func Build(docs []Doc) *Profile {
 			}
 			genre.Tells[id] = gb
 		}
+		if genreVocab[d.Genre] == nil {
+			genreVocab[d.Genre] = map[string]tells.Baseline{}
+		}
+		genreDocs := float64(p.Genres[d.Genre].Docs)
+		for word, rate := range tells.VocabRates(d.Text) {
+			wb := globalVocab[word]
+			wb.Rate += rate / float64(len(docs))
+			wb.DocFrac += 1 / float64(len(docs))
+			globalVocab[word] = wb
+
+			gwb := genreVocab[d.Genre][word]
+			gwb.Rate += rate / genreDocs
+			gwb.DocFrac += 1 / genreDocs
+			genreVocab[d.Genre][word] = gwb
+		}
+	}
+	if len(globalVocab) > 0 {
+		b := p.Tells["ai_vocabulary"]
+		b.Words = globalVocab
+		p.Tells["ai_vocabulary"] = b
+	}
+	for gName, words := range genreVocab {
+		if len(words) == 0 {
+			continue
+		}
+		genre := p.Genres[gName]
+		gb := genre.Tells["ai_vocabulary"]
+		gb.Words = words
+		genre.Tells["ai_vocabulary"] = gb
 	}
 	p.CrossGenreSignatures = partitionSignatures(p.Signatures, docs, p.Genres)
 	p.Formatting = make([]format.SampleStats, len(docs))

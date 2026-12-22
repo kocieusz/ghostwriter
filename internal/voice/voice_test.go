@@ -311,3 +311,71 @@ func TestScoreFormattingBudgetAndBlockers(t *testing.T) {
 		t.Fatalf("plain mode should reject headings: pass=%v penalty=%.1f", rPlain.Pass, rPlain.FormatPenalty)
 	}
 }
+
+func TestPerWordAIVocabBaselineInProfile(t *testing.T) {
+	docs := []Doc{
+		{Name: "a.txt", Genre: "essay", Text: "Good testing is crucial for shipping software reliably every week without regressions."},
+		{Name: "b.txt", Genre: "essay", Text: "Clear notes are crucial when handoffs happen across time zones and teams."},
+	}
+	p := Build(docs)
+	if _, ok := p.Tells["ai_vocabulary"].Words["crucial"]; !ok {
+		t.Fatalf("expected 'crucial' in per-word ai_vocabulary baseline: %+v", p.Tells["ai_vocabulary"])
+	}
+	// Draft using "crucial" should not trigger an ai_vocabulary penalty.
+	ok := Score(p, "Good logging is crucial for debugging production incidents quickly.", Options{Genre: "essay", Target: 1})
+	for _, f := range ok.Tells.Findings {
+		if f.Rule == "ai_vocabulary" && f.Penalty > 0 {
+			t.Fatalf("writer's own word 'crucial' penalized: %+v", f)
+		}
+	}
+	// Draft using "delve" and "tapestry" must still be penalized.
+	bad := Score(p, "We should delve into this vibrant tapestry of logs.", Options{Genre: "essay", Target: 1})
+	penalized := false
+	for _, f := range bad.Tells.Findings {
+		if f.Rule == "ai_vocabulary" && f.Penalty > 0 {
+			penalized = true
+		}
+	}
+	if !penalized {
+		t.Fatalf("unused AI words should still be penalized: %+v", bad.Tells)
+	}
+}
+
+func TestVoiceNotesIncludeLookAtSentencePointers(t *testing.T) {
+	p := Build(corpus(t))
+	nounHeavy := "The implementation of optimization documentation and standardization instrumentation caused fragmentation, frustration, and complication across organization administration."
+	r := Score(p, nounHeavy, Options{Genre: "email", Target: 1})
+	foundPointer := false
+	for _, n := range r.Notes {
+		if n.Kind == "voice" && len(n.LookAt) > 0 {
+			foundPointer = true
+			break
+		}
+	}
+	if !foundPointer {
+		t.Fatalf("expected voice notes to include LookAt sentence pointers, got %+v", r.Notes)
+	}
+	if fs, ok := r.Features["nominalization_rate"]; !ok || fs.Score >= 0.9 {
+		t.Fatalf("expected nominalization_rate to penalize noun-heavy text, got %+v", fs)
+	}
+}
+
+func TestEvalComputesAUCAndGamingResistance(t *testing.T) {
+	docs := corpus(t)
+	rep, err := Eval(docs, nil, EvalOptions{ByGenre: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.AUCVsImpostors < 0.85 {
+		t.Fatalf("expected strong AUC vs impostors, got %.3f", rep.AUCVsImpostors)
+	}
+	if rep.AUCVsStuffed < 0.85 {
+		t.Fatalf("expected strong AUC vs stuffed gaming copies, got %.3f", rep.AUCVsStuffed)
+	}
+	if rep.AUCVsImpostorsCI95[0] > rep.AUCVsImpostorsCI95[1] {
+		t.Fatalf("invalid bootstrap CI: %v", rep.AUCVsImpostorsCI95)
+	}
+	if rep.CrossGenre == nil || rep.CrossGenre.Genuine.N == 0 {
+		t.Fatalf("expected cross-genre eval results: %+v", rep.CrossGenre)
+	}
+}
